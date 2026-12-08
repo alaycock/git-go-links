@@ -9,8 +9,17 @@
     <main>
       <h1 id="heading">Go links</h1>
       <p id="message"></p>
+
+      <form id="add-form" class="row">
+        <span>go/</span>
+        <input id="name" placeholder="name" required pattern="[\w.\-]+" aria-label="Name" />
+        <input id="url" type="url" placeholder="https://…" required aria-label="Link" />
+        <button>Add</button>
+      </form>
+      <p id="add-status"></p>
+
       <p id="actions" hidden>
-        <a id="add" target="_blank">Add it on GitHub</a> ·
+        <a id="edit" target="_blank">Edit on GitHub</a> ·
         <a href="options.html">Settings</a>
       </p>
       <table id="links" hidden><tbody></tbody></table>

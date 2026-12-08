@@ -35,6 +35,18 @@ input {
   padding: 6px 8px;
   font: inherit;
 }
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 24px;
+}
+.row #name {
+  flex: 0 1 160px;
+}
+.row button {
+  margin-top: 0;
+}
 small {
   opacity: 0.7;
 }

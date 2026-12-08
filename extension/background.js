@@ -8,11 +8,19 @@ const GO_PAGE = api.runtime.getURL("go.html");
 api.runtime.onInstalled.addListener(setup);
 api.runtime.onStartup.addListener(setup);
 api.alarms.onAlarm.addListener(() => sync());
-api.action.onClicked.addListener(() => api.tabs.create({ url: GO_PAGE }));
+// The toolbar button opens the add form with the current page's address filled in.
+api.action.onClicked.addListener((tab) => {
+  const current = /^https?:/.test(tab?.url ?? "") ? `?url=${encodeURIComponent(tab.url)}` : "";
+  api.tabs.create({ url: GO_PAGE + current });
+});
 
 api.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg.type === "sync") {
     sync().then(reply);
+    return true;
+  }
+  if (msg.type === "add") {
+    addLink(msg.name, msg.url).then(reply, (e) => reply({ error: e.message }));
     return true;
   }
 });
@@ -75,6 +83,73 @@ async function fetchLinks() {
     // Keep the last good links so a bad edit or outage doesn't break every go link.
     return setStatus({ error: e.message });
   }
+}
+
+// Commits the new link straight to the configured branch, as the token's owner.
+async function addLink(name, url) {
+  const { config } = await api.storage.local.get("config");
+  if (!config?.token) throw new Error("Not set up yet. Open the extension's options.");
+  name = name.trim().toLowerCase();
+  url = url.trim();
+  if (!/^[\w.-]+$/.test(name)) throw new Error("Names can use letters, numbers, dots, dashes and underscores.");
+  if (!/^https?:\/\//i.test(url)) throw new Error("The link must start with http:// or https://.");
+
+  const fileUrl = `https://api.github.com/repos/${config.repo}/contents/${config.path}`;
+  let lastSha;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const file = await github(config, `${fileUrl}?ref=${encodeURIComponent(config.branch)}`);
+    const text = new TextDecoder().decode(Uint8Array.from(atob(file.content.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+    parseLinks(text); // Don't build on a broken file.
+    const data = JSON.parse(text);
+    const taken = Object.keys(data).find((key) => key.toLowerCase() === name);
+    if (taken) throw new Error(`go/${name} already points to ${data[taken]}. Change it on GitHub.`);
+
+    data[name] = url;
+    const bytes = new TextEncoder().encode(`${JSON.stringify(data, null, 2)}\n`);
+    try {
+      await github(config, fileUrl, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: `Add go/${name}`,
+          content: btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")),
+          sha: file.sha,
+          branch: config.branch,
+        }),
+      });
+    } catch (e) {
+      // 409 usually means someone else changed the file since we read it, so read it again.
+      // If the file hasn't changed, the 409 has another cause, like branch protection.
+      if (e.status !== 409 || file.sha === lastSha) throw e;
+      lastSha = file.sha;
+      continue;
+    }
+    // Use the link right away; the next sync fetches the whole file again.
+    await api.storage.local.set({ links: parseLinks(JSON.stringify(data)), etag: null });
+    sync();
+    return { url };
+  }
+  throw new Error("The links file kept changing while saving. Try again.");
+}
+
+async function github(config, url, init = {}) {
+  const res = await fetch(url, {
+    cache: "no-store",
+    ...init,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${config.token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  if (res.ok) return res.json();
+  const { message } = await res.json().catch(() => ({}));
+  const error = new Error(
+    init.method === "PUT" && res.status === 403
+      ? `Your token can't write to ${config.repo}. Give it Contents: Read and write.`
+      : `GitHub returned ${res.status}${message ? `: ${message}` : ""}`,
+  );
+  error.status = res.status;
+  throw error;
 }
 
 function parseLinks(text) {

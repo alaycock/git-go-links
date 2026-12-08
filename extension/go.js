@@ -19,6 +19,27 @@ async function open() {
   else showIndex(`No go link named "${name}"`);
 }
 
+const form = document.getElementById("add-form");
+const nameInput = document.getElementById("name");
+const urlInput = document.getElementById("url");
+nameInput.value = name;
+urlInput.value = new URLSearchParams(location.search).get("url") ?? "";
+(name ? urlInput : nameInput).focus();
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = document.getElementById("add-status");
+  status.textContent = "Saving to GitHub…";
+  const added = nameInput.value.trim().toLowerCase();
+  const result = await api.runtime.sendMessage({ type: "add", name: added, url: urlInput.value });
+  if (result.error) return (status.textContent = result.error);
+  // If you got here by opening go/<name>, carry on to it.
+  if (added === name.toLowerCase()) return location.replace(withSuffix(result.url, suffix));
+  status.textContent = `Added go/${added}.`;
+  form.reset();
+  showIndex(document.getElementById("heading").textContent);
+});
+
 async function lookup() {
   const { links = {} } = await api.storage.local.get("links");
   const url = links[name.toLowerCase()];
@@ -42,12 +63,13 @@ async function showIndex(heading) {
     : `${Object.keys(links).length} links, synced ${status.syncedAt ? new Date(status.syncedAt).toLocaleString() : "never"}.`;
 
   if (config) {
-    document.getElementById("add").href =
+    document.getElementById("edit").href =
       `https://github.com/${config.repo}/edit/${config.branch}/${config.path}`;
   }
   document.getElementById("actions").hidden = false;
 
   const body = document.querySelector("#links tbody");
+  body.replaceChildren();
   for (const key of Object.keys(links).sort()) {
     const row = body.insertRow();
     row.insertCell().textContent = `go/${key}`;

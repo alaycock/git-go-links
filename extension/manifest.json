@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Go links",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Type go/name in the address bar to open a link from your team's GitHub repo.",
-  "permissions": ["storage", "alarms", "declarativeNetRequestWithHostAccess"],
+  "permissions": ["storage", "alarms", "activeTab", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "http://go/*",
     "https://go/*",

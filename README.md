@@ -13,7 +13,7 @@ Create a private GitHub repo with a `links.json` that maps names to `http(s)` UR
 }
 ```
 
-To add or change a link, edit the file on GitHub. Names ignore case. Everyone's browser picks up the change within a minute, or right away when they open a name it doesn't know yet. If an edit breaks the file, the extension keeps the last good links and shows the error at `go/`.
+Add links from the extension (see [Use](#use)), or edit the file on GitHub to add, change, or remove them. Names ignore case. Everyone's browser picks up the change within a minute, or right away when they open a name it doesn't know yet. If an edit breaks the file, the extension keeps the last good links and shows the error at `go/`.
 
 ## Install
 
@@ -21,7 +21,7 @@ To add or change a link, edit the file on GitHub. Names ignore case. Everyone's 
 2. Load the `extension` folder:
    - **Chrome:** open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick the folder. To update, pull and click the reload button on the extension's card.
    - **Firefox 140 or later:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `extension/manifest.json`. Firefox removes it when it restarts. To keep it installed, have Mozilla sign it as an [unlisted add-on](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/), which is free, then install the signed `.xpi` file.
-3. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with access to only your links repo and **Contents: Read-only**. If the repo belongs to an organization, the organization may need to approve the token.
+3. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with access to only your links repo. Set **Contents** to **Read and write** to add links from the extension, or **Read-only** to only use them. If the repo belongs to an organization, the organization may need to approve the token.
 4. In the extension's options, enter the links repo as `owner/name` and the token, then click **Save and sync**. If the browser asks, allow access to `go/` addresses and GitHub.
 
 The token stays in your browser and is sent only to api.github.com.
@@ -30,6 +30,7 @@ The token stays in your browser and is sent only to api.github.com.
 
 - `go/name` opens the link.
 - `go/` lists every link.
+- To add a link, open a name that doesn't exist yet, or click the toolbar button to start from the page you're on. Enter the name and URL and click **Add**. The extension commits the change straight to the links repo's branch as you. It won't replace an existing name; change those on GitHub.
 - If Chrome searches `go/name` instead of opening it, type `go`, a space, then the name. This also suggests names as you type.
 
 ## Variables
