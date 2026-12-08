@@ -1,0 +1,12 @@
+{
+  "name": "git-go-links",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

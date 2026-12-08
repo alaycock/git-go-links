@@ -161,10 +161,19 @@ async function changeLinks(edit) {
     } catch (e) {
       if (e.status === 403) throw new Error(`You don't have write access to ${config.repo}.`);
       // 409 usually means someone else changed the file since we read it, so read it again.
-      // If the file hasn't changed, the 409 has another cause, like branch protection.
-      if (e.status !== 409 || file.sha === lastSha) throw e;
-      lastSha = file.sha;
-      continue;
+      if (e.status === 409 && file.sha !== lastSha) {
+        lastSha = file.sha;
+        continue;
+      }
+      // A refusal that isn't a stale file comes from a branch rule, like requiring pull requests.
+      if (e.status === 409 || (e.status === 422 && /protected|rule/i.test(e.message))) {
+        throw new Error(
+          `GitHub won't let the extension save to the ${config.branch} branch of ${config.repo}, ` +
+            "usually because it requires pull requests. Ask a repo admin to allow direct changes " +
+            `to ${config.path}, or edit it on GitHub. (${e.message})`,
+        );
+      }
+      throw e;
     }
     // Use the change right away; the next sync fetches the whole file again.
     await api.storage.local.set({ links: parseLinks(JSON.stringify(data)), etag: null });

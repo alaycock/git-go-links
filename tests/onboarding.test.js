@@ -1,0 +1,174 @@
+// Sign-in with the device flow, choosing a repo, starter files, and signing out.
+const { launch, check, run, shots } = require("./helpers");
+const TOKEN = "ghu_test";
+
+run(async () => {
+  const { ctx, sw, id } = await launch();
+
+  // Mock GitHub: device flow on github.com, and a small API with two repos.
+  const polls = [];
+  let installations = [];
+  const repos = {
+    "alaycock/golinks-data": { branch: "main", files: {} },
+    "alaycock/other": { branch: "trunk", files: { "links.json": { text: '{"wiki":"https://example.test/wiki"}', sha: "o1" } } },
+  };
+  const puts = [];
+  let n = 0;
+  let tokenValid = true;
+  await ctx.route("https://github.com/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/login/device/code") {
+      const body = new URLSearchParams(route.request().postData());
+      return route.fulfill({ json: { device_code: "dc1", user_code: "WXYZ-1234", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 0, client_id: body.get("client_id") } });
+    }
+    if (url.pathname === "/login/oauth/access_token") {
+      const body = new URLSearchParams(route.request().postData());
+      polls.push(body.get("grant_type"));
+      if (polls.length <= 2) return route.fulfill({ json: { error: "authorization_pending" } });
+      if (polls.length === 3) return route.fulfill({ json: { error: "slow_down", interval: 0 } });
+      return route.fulfill({ json: { access_token: TOKEN, token_type: "bearer" } });
+    }
+    route.fulfill({ status: 200, body: `github page ${url.pathname}` });
+  });
+  await ctx.route("https://api.github.com/**", (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const h = req.headers();
+    if (!tokenValid || h.authorization !== `Bearer ${TOKEN}`) return route.fulfill({ status: 401, json: { message: "Bad credentials" } });
+    const p = url.pathname;
+    if (p === "/user") return route.fulfill({ json: { login: "alaycock" } });
+    if (p === "/user/installations") return route.fulfill({ json: { installations } });
+    if (p === "/user/installations/1/repositories") {
+      return route.fulfill({ json: { repositories: Object.entries(repos).map(([full_name, r]) => ({ full_name, default_branch: r.branch })) } });
+    }
+    let m = p.match(/^\/repos\/([^/]+\/[^/]+)\/branches\/(.+)$/);
+    if (m) {
+      const r = repos[m[1]];
+      return Object.keys(r.files).length && m[2] === r.branch ? route.fulfill({ json: { name: r.branch } }) : route.fulfill({ status: 404, json: { message: "Branch not found" } });
+    }
+    m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/);
+    if (m) {
+      const r = repos[m[1]];
+      const file = r.files[m[2]];
+      if (req.method() === "PUT") {
+        const body = JSON.parse(req.postData());
+        puts.push({ repo: m[1], path: m[2], ...body });
+        if (file && body.sha !== file.sha) return route.fulfill({ status: 409, json: { message: "sha mismatch" } });
+        r.files[m[2]] = { text: Buffer.from(body.content, "base64").toString(), sha: `s${++n}` };
+        return route.fulfill({ status: 201, json: { content: { sha: r.files[m[2]].sha } } });
+      }
+      if (!file) return route.fulfill({ status: 404, json: { message: "Not Found" } });
+      if (h.accept.includes("raw")) {
+        if (h["if-none-match"] === `"${file.sha}"`) return route.fulfill({ status: 304 });
+        return route.fulfill({ headers: { ETag: `"${file.sha}"` }, body: file.text });
+      }
+      return route.fulfill({ json: { sha: file.sha, content: Buffer.from(file.text).toString("base64") } });
+    }
+    route.fulfill({ status: 404, json: { message: `unmocked ${p}` } });
+  });
+  await ctx.route("https://example.test/**", (r) => r.fulfill({ status: 200, body: "landed" }));
+
+  const shoot = async (p, name) => {
+    for (const scheme of ["light", "dark"]) {
+      await p.emulateMedia({ colorScheme: scheme });
+      if (shots) await p.screenshot({ path: `${shots}/${name}-${scheme}.png` });
+    }
+    await p.emulateMedia({ colorScheme: "light" });
+  };
+
+  // Installing opens the settings page.
+  let page = ctx.pages().find((p) => p.url().endsWith("options.html"));
+  for (let i = 0; i < 20 && !page; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    page = ctx.pages().find((p) => p.url().endsWith("options.html"));
+  }
+  check("install opens settings", !!page);
+  page ??= await ctx.newPage();
+  if (!page.url().endsWith("options.html")) await page.goto(`chrome-extension://${id}/options.html`);
+  page.on("console", (m) => m.type() === "error" && console.log("console error:", m.text()));
+
+  await page.locator("#sign-in").waitFor();
+  await shoot(page, "settings-signed-out");
+  check("signed out shows sign-in", await page.isVisible("#sign-in"));
+  const githubTab = ctx.waitForEvent("page");
+  await page.click("#sign-in");
+  const opened = await githubTab;
+  check("opens GitHub's device page", decodeURIComponent(opened.url()).includes("login/device"), opened.url());
+  check("shows the code", (await page.textContent("#user-code")) === "WXYZ-1234");
+  await shoot(page, "settings-device");
+  await page.locator("#login", { hasText: "alaycock" }).waitFor({ timeout: 10000 });
+  check("signed in after polling", polls.length === 4 && polls.every((g) => g === "urn:ietf:params:oauth:grant-type:device_code"), `${polls.length} polls`);
+  await page.waitForTimeout(300);
+  check("no repos: shows the choose button, hides the picker", (await page.isVisible("#install")) && !(await page.isVisible("#repo")));
+  await page.click("#refresh");
+  await page.locator("#status", { hasText: "Still no repos" }).waitFor();
+  check("refresh with none says so", true);
+  await shoot(page, "settings-no-repos");
+  check("create link", (await page.getAttribute("#create", "href")).startsWith("https://github.com/new?name=go-links&visibility=private"));
+  check("install link", (await page.getAttribute("#install", "href")) === "https://github.com/apps/git-go-links/installations/new");
+
+  // Granting the app access on GitHub, then coming back to the tab.
+  installations = [{ id: 1 }];
+  await page.click("#refresh");
+  await page.locator("#repo option", { hasText: "alaycock/golinks-data" }).waitFor({ state: "attached" });
+  check("repos appear after refresh", (await page.locator("#repo option").count()) === 2);
+
+  await page.selectOption("#repo", "alaycock/golinks-data");
+  await page.click("#use");
+  await page.locator("#status", { hasText: "links are ready" }).waitFor({ timeout: 10000 });
+  check("empty repo gets starter files", puts.map((p) => `${p.path}:${p.branch ?? "default"}`).join(",") === "links.json:default,README.md:default", puts.map((p) => p.path).join(","));
+  const starter = JSON.parse(repos["alaycock/golinks-data"].files["links.json"].text);
+  check("starter has the guides and the file link", JSON.stringify(Object.keys(starter)) === '["install","golinks","links"]' && starter.install.url === "https://alaycock.github.io/git-go-links/install/", Object.keys(starter).join(","));
+  await page.locator("#sync-text", { hasText: "Synced" }).waitFor({ timeout: 5000 });
+  check("sidebar shows synced", (await page.textContent("#sync-text")).startsWith("Synced "), await page.textContent("#sync-text"));
+  await shoot(page, "settings-repo");
+  console.log("starter links.json:", repos["alaycock/golinks-data"].files["links.json"].text.trim().replace(/\n\s*/g, " "));
+
+  const go = await ctx.newPage();
+  await go.goto("http://go/links").catch(() => {});
+  await go.waitForURL("https://github.com/alaycock/golinks-data/blob/main/links.json", { timeout: 5000 }).catch(() => {});
+  check("go/links opens the file", go.url() === "https://github.com/alaycock/golinks-data/blob/main/links.json", go.url());
+
+  await go.goto(`chrome-extension://${id}/options.html`);
+  await go.locator("#links td", { hasText: "go/install" }).waitFor();
+  const listed = await go.textContent("#links tbody");
+  check("starter links show in the list", listed.includes("Add, change or remove go links") && listed.includes("How to set up Git Go Links") && listed.includes("go/golinks"));
+
+  // Adding a link with the app sign-in.
+  await go.goto("http://go/standup").catch(() => {});
+  await go.locator("#heading", { hasText: "No go link" }).waitFor();
+  await go.fill("#url", "https://example.test/standup");
+  await go.click("#add-form button");
+  await go.waitForURL("https://example.test/standup", { timeout: 5000 }).catch(() => {});
+  const lastPut = puts.at(-1);
+  check("add commits to main", go.url() === "https://example.test/standup" && lastPut.branch === "main" && lastPut.message === "Add go/standup", `${go.url()} ${lastPut.branch}`);
+
+  // Switching to a repo that already has links.json adds nothing.
+  const before = puts.length;
+  await page.selectOption("#repo", "alaycock/other");
+  await page.click("#use");
+  await page.locator("#status", { hasText: "Syncing alaycock/other" }).waitFor({ timeout: 10000 });
+  await page.waitForTimeout(300);
+  check("existing repo untouched", puts.length === before, `${puts.length - before} writes`);
+  await page.goto(`chrome-extension://${id}/options.html#links`);
+  await page.locator("#links-summary", { hasText: "alaycock/other" }).waitFor({ timeout: 5000 });
+  check("existing repo's links", (await page.textContent("#links-summary")) === "1 link in alaycock/other", await page.textContent("#links-summary"));
+  await page.goto(`chrome-extension://${id}/options.html#settings`);
+  await go.goto("http://go/wiki").catch(() => {});
+  await go.waitForURL("https://example.test/wiki", { timeout: 5000 }).catch(() => {});
+  check("old repo's links dropped, new ones work", go.url() === "https://example.test/wiki", go.url());
+
+  // A revoked sign-in says so.
+  tokenValid = false;
+  const status = await sw.evaluate(async () => { await chrome.storage.local.set({ etag: null }); return sync(); });
+  check("revoked sign-in explains itself", status.error?.includes("Sign in again"), status.error);
+
+  await page.reload();
+  await page.locator("#login").waitFor();
+  await page.click("#sign-out");
+  await page.locator("#sign-in").waitFor();
+  const left = await sw.evaluate(() => chrome.storage.local.get(null));
+  check("sign out clears auth and repo", !left.auth && !left.config && !left.links, Object.keys(left).join(","));
+
+  await ctx.close();
+});

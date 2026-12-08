@@ -19,6 +19,8 @@ The extension opens its settings when you install it.
 2. Pick the repo for your links. To start a new one, use the settings page's links to create a private repo and give the Git Go Links app access to it. To join your team's, ask whoever owns the repo to give the app access to it.
 3. Click **Use this repo**. If the repo has no `links.json`, the extension adds one with `go/install`, `go/golinks` and `go/links`, plus a short README if there isn't one.
 
+Teammates need write access to the repo to add or change links. The extension commits straight to the default branch, so saving fails if that branch requires pull requests; the error says so.
+
 The extension can only reach repos you've given the Git Go Links app access to, and only their files. Your sign-in stays in your browser. To revoke it, remove Git Go Links under **Applications** in your GitHub settings.
 
 `links.json` maps names to `http(s)` URLs. A link can also have a description, which shows in the list and in address bar suggestions:
@@ -67,9 +69,19 @@ Every `{*}` gets the whole rest of what you typed, without the leading `/`. If y
 
 To run your own copy, [register a GitHub App](https://github.com/settings/apps/new) with device flow on, expiring user tokens off, Contents set to read and write, and webhooks off. Put its client ID and URL slug in `GITHUB_APP` in [`extension/github.js`](extension/github.js). To host your own guides, change `SITE` in [`extension/guides.js`](extension/guides.js).
 
+## Test
+
+```sh
+npm install
+npx playwright install chromium
+npm test
+```
+
+The tests load the extension into Chromium with GitHub mocked, and into a real Firefox over WebDriver BiDi. They look for Firefox in its usual place; set `FIREFOX_BIN` to use another. Set `SCREENSHOTS` to a folder to save screenshots of each page. CI runs them on every push and pull request.
+
 ## Release
 
-Bump `version` in [`extension/manifest.json`](extension/manifest.json), then run `node scripts/package.mjs`. It writes a zip for the Chrome Web Store and one for Firefox Add-ons to `dist/`, each with only its browser's manifest keys. Upload them in each store's dashboard. [`store/`](store) holds the listing copy, screenshots and promo images.
+Bump `version` in [`extension/manifest.json`](extension/manifest.json), merge it, then push a matching tag, such as `v1.0.1`. The release workflow builds a zip for the Chrome Web Store and one for Firefox Add-ons, each with only its browser's manifest keys, and attaches them to a GitHub release. Upload them in each store's dashboard. To build them locally, run `npm run package`; they land in `dist/`. [`store/`](store) holds the listing copy, screenshots and promo images.
 
 ## License
 

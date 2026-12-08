@@ -1,0 +1,224 @@
+// Adding, editing, deleting and searching links, and the built-in guides before setup.
+const { launch, check, run, shots } = require("./helpers");
+
+run(async () => {
+  const { ctx, sw, id } = await launch();
+  // A tiny stateful GitHub: the file, its sha, and switches for failure cases.
+  let file = { gh: "https://example.test/github" };
+  let sha = "s1";
+  let n = 1;
+  const puts = [];
+  const mode = { concurrentEdit: false, forbidden: false, protectedBranch: false };
+  await ctx.route("https://api.github.com/**", (route) => {
+    const req = route.request();
+    const h = req.headers();
+    if (req.method() === "PUT") {
+      const body = JSON.parse(req.postData());
+      puts.push(body);
+      if (mode.forbidden) return route.fulfill({ status: 403, json: { message: "Resource not accessible by personal access token" } });
+      if (mode.protectedBranch) return route.fulfill({ status: 409, json: { message: "Repository rule violations found" } });
+      if (mode.concurrentEdit) {
+        mode.concurrentEdit = false;
+        file = { ...file, other: "https://example.test/other" };
+        sha = `s${++n}`;
+      }
+      if (body.sha !== sha) return route.fulfill({ status: 409, json: { message: `links.json does not match ${body.sha}` } });
+      file = JSON.parse(Buffer.from(body.content, "base64").toString());
+      sha = `s${++n}`;
+      return route.fulfill({ status: 200, json: { content: { sha } } });
+    }
+    const path = new URL(req.url()).pathname;
+    if (path === "/user/installations") return route.fulfill({ json: { installations: [{ id: 1 }] } });
+    if (path === "/user/installations/1/repositories") {
+      // A full first page, so the links repo is only on page 2.
+      const page = new URL(req.url()).searchParams.get("page");
+      const filler = Array.from({ length: 100 }, (_, i) => ({ full_name: `acme/repo-${String(i).padStart(3, "0")}`, default_branch: "main" }));
+      return route.fulfill({ json: { repositories: page === "1" ? filler : [{ full_name: "alaycock/golinks-data", default_branch: "main" }] } });
+    }
+    if (h.accept.includes("raw")) {
+      if (h["if-none-match"] === `"${sha}"`) return route.fulfill({ status: 304 });
+      return route.fulfill({ status: 200, headers: { ETag: `"${sha}"` }, body: JSON.stringify(file) });
+    }
+    route.fulfill({ status: 200, json: { sha, content: Buffer.from(JSON.stringify(file, null, 2)).toString("base64").replace(/(.{60})/g, "$1\n") } });
+  });
+  await ctx.route("https://example.test/**", (r) => r.fulfill({ status: 200, body: "landed" }));
+
+  const setupStatus = await sw.evaluate(async () => {
+    await chrome.storage.local.set({ auth: { token: "test-token", login: "tester" }, config: { repo: "alaycock/golinks-data", branch: "main", path: "links.json" } });
+    return sync();
+  });
+  const page = await ctx.newPage();
+  page.on("console", (m) => m.type() === "error" && console.log("console error:", m.text()));
+  check("setup sync works", !setupStatus.error, JSON.stringify(setupStatus));
+
+
+  // Add from the miss page, then carry on to the link.
+  await page.goto("http://go/newlink/extra").catch(() => {});
+  await page.locator("#heading", { hasText: "No go link" }).waitFor();
+  check("miss page prefills name", (await page.inputValue("#name")) === "newlink");
+  await page.fill("#url", "https://example.test/new");
+  await page.click("#add-form button");
+  await page.waitForURL("https://example.test/new/extra", { timeout: 5000 }).catch(() => {});
+  check("adding from miss page opens the link", page.url() === "https://example.test/new/extra", page.url());
+  const put = puts.at(-1);
+  check("commit goes to the branch with the file's sha", put.branch === "main" && put.sha === "s1" && put.message === "Add go/newlink", JSON.stringify({ branch: put.branch, sha: put.sha, message: put.message }));
+  check("file keeps existing links", JSON.stringify(file) === JSON.stringify({ gh: "https://example.test/github", newlink: "https://example.test/new" }), JSON.stringify(file));
+  console.log("file on GitHub:\n" + Buffer.from(put.content, "base64").toString().trimEnd());
+
+  const app = `chrome-extension://${id}/options.html`;
+  // Saves through the dialog and returns the page's status line, or the dialog's on failure.
+  const save = async () => {
+    await page.click("#save-link");
+    for (let i = 0; i < 50; i++) {
+      await page.waitForTimeout(100);
+      const state = await page.$eval("#link-dialog", (d) => ({ open: d.open, text: document.getElementById("dialog-status").textContent }));
+      if (!state.open) return page.textContent("#status");
+      if (state.text && !state.text.startsWith("Saving")) return state.text;
+    }
+    return "timed out";
+  };
+  const addInApp = async (name, url, description = "") => {
+    await page.goto("about:blank");
+    await page.goto(app + "#links");
+    await page.locator("#links-summary", { hasText: /links? in/ }).waitFor();
+    await page.click("#new-link");
+    await page.fill("#link-name", name);
+    await page.fill("#link-url", url);
+    await page.fill("#link-description", description);
+    return save();
+  };
+
+  await page.goto(`chrome-extension://${id}/go.html`);
+  await page.waitForURL(/options\.html/);
+  check("go/ opens the links page", page.url().includes("options.html"), page.url());
+
+  let msg = await addInApp("Team-Docs", "https://example.test/team");
+  check("adding in the app", msg === "Added go/team-docs.", msg);
+  await page.locator("#links td", { hasText: "go/team-docs" }).waitFor({ timeout: 3000 }).catch(() => {});
+  check("list shows the new link", (await page.locator("#links td", { hasText: "go/team-docs" }).count()) === 1);
+
+  msg = await addInApp("wiki", "https://example.test/wiki", "  Team wiki and onboarding  ");
+  check("adds with a description", msg === "Added go/wiki." && JSON.stringify(file.wiki) === JSON.stringify({ url: "https://example.test/wiki", description: "Team wiki and onboarding" }), JSON.stringify(file.wiki));
+  check("plain links stay plain", typeof file.gh === "string" && typeof file["team-docs"] === "string");
+  await page.locator("#links td", { hasText: "Team wiki and onboarding" }).waitFor({ timeout: 3000 }).catch(() => {});
+  check("list shows the description", (await page.locator("#links td", { hasText: "Team wiki and onboarding" }).count()) === 1);
+  await page.goto("http://go/wiki").catch(() => {});
+  await page.waitForURL("https://example.test/wiki", { timeout: 5000 }).catch(() => {});
+  check("described link opens", page.url() === "https://example.test/wiki", page.url());
+
+  msg = await addInApp("GH", "https://example.test/elsewhere");
+  check("refuses a taken name", msg.includes("already points to"), msg);
+
+  mode.concurrentEdit = true;
+  const putsBefore = puts.length;
+  msg = await addInApp("c1", "https://example.test/c1");
+  check("retries after someone else's edit", msg === "Added go/c1." && puts.length === putsBefore + 2, msg);
+  check("keeps the other edit", file.other === "https://example.test/other" && file.c1 === "https://example.test/c1");
+
+  mode.forbidden = true;
+  msg = await addInApp("ro", "https://example.test/ro");
+  check("read-only token explains itself", msg.includes("write access"), msg);
+  mode.forbidden = false;
+
+  mode.protectedBranch = true;
+  msg = await addInApp("pb", "https://example.test/pb");
+  check("protected branch explains itself without looping", msg.includes("requires pull requests") && msg.includes("rule"), msg);
+  mode.protectedBranch = false;
+
+  const putCount = puts.length;
+  await page.fill("#link-name", "bad name");
+  await page.fill("#link-url", "https://example.test/x");
+  await page.click("#save-link");
+  await page.waitForTimeout(500);
+  check("form blocks a bad name", !(await page.$eval("#link-name", (el) => el.validity.valid)) && puts.length === putCount);
+
+  // Edit: change the URL and description, keeping the name.
+  await page.goto("about:blank");
+  await page.goto(app + "#links");
+  await page.locator("#links td", { hasText: "go/wiki" }).waitFor();
+  await page.click('button[aria-label="Edit go/wiki"]');
+  check("edit fills the dialog", (await page.inputValue("#link-url")) === "https://example.test/wiki" && (await page.inputValue("#link-description")) === "Team wiki and onboarding" && (await page.$eval("#link-name", (el) => el.readOnly)));
+  await page.fill("#link-url", "https://example.test/wiki2");
+  await page.fill("#link-description", "");
+  msg = await save();
+  check("edit saves", msg === "Saved go/wiki." && file.wiki === "https://example.test/wiki2" && puts.at(-1).message === "Update go/wiki", `${msg} ${JSON.stringify(file.wiki)}`);
+
+  // Delete asks once more, in the button.
+  await page.click('button[aria-label="Edit go/team-docs"]');
+  await page.click("#delete-link");
+  check("delete asks to confirm", (await page.textContent("#delete-link")) === "Confirm delete" && file["team-docs"]);
+  await page.click("#delete-link");
+  await page.locator("#status", { hasText: "Deleted" }).waitFor({ timeout: 5000 }).catch(() => {});
+  check("delete removes it", !("team-docs" in file) && puts.at(-1).message === "Remove go/team-docs", JSON.stringify(Object.keys(file)));
+  await page.waitForTimeout(300);
+  check("list drops it", (await page.locator("#links td", { hasText: "go/team-docs" }).count()) === 0);
+
+  // Search across name, description and URL.
+  await page.keyboard.press("/");
+  check("slash focuses search", await page.$eval("#search", (el) => el === document.activeElement));
+  await page.keyboard.type("othe");
+  const shown = await page.locator("#links tbody tr").count();
+  check("search filters", shown === 1 && (await page.locator("#links td", { hasText: "go/other" }).count()) === 1, String(shown));
+  await page.fill("#search", "zzz");
+  check("no matches says so", (await page.isVisible("#no-matches")) && (await page.textContent("#no-matches")).includes("zzz"));
+  await page.fill("#search", "");
+
+  await page.goto(`${app}?url=${encodeURIComponent("https://example.test/page")}`);
+  await page.locator("#link-dialog[open]").waitFor({ timeout: 3000 }).catch(() => {});
+  check("toolbar prefill opens the dialog", (await page.inputValue("#link-url")) === "https://example.test/page");
+
+  await page.goto("http://go/c1").catch(() => {});
+  await page.waitForURL("https://example.test/c1", { timeout: 5000 }).catch(() => {});
+  check("new link works right away", page.url() === "https://example.test/c1", page.url());
+
+  // Screenshots: miss page, the list, and the dialog.
+  await page.goto(`chrome-extension://${id}/go.html#nothing`);
+  await page.locator("#heading", { hasText: "No go link" }).waitFor();
+  await page.fill("#url", "https://example.test/nothing");
+  await page.fill("#description", "Something new");
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    shots && await page.screenshot({ path: `${shots}/go-miss-${scheme}.png`, fullPage: true });
+  }
+  await page.goto(app + "#links");
+  await page.locator("#links td", { hasText: "go/wiki" }).waitFor();
+  await page.mouse.move(600, 300);
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    shots && await page.screenshot({ path: `${shots}/app-links-${scheme}.png`, fullPage: true });
+  }
+  await page.click('button[aria-label="Edit go/wiki"]');
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    shots && await page.screenshot({ path: `${shots}/app-dialog-${scheme}.png` });
+  }
+  await page.keyboard.press("Escape");
+  await page.goto(app + "#settings");
+  await page.waitForTimeout(300);
+  await page.emulateMedia({ colorScheme: "light" });
+  shots && await page.screenshot({ path: `${shots}/app-settings-light.png`, fullPage: true });
+  check("repo list includes repos past the first 100", (await page.locator("#repo option").count()) === 101 && (await page.inputValue("#repo")) === "alaycock/golinks-data", String(await page.locator("#repo option").count()));
+  await page.goto(app + "#links");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#links td", { hasText: "go/wiki" }).waitFor();
+  shots && await page.screenshot({ path: `${shots}/app-links-phone.png`, fullPage: true });
+
+  // Before setup, only the built-in guides work.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await sw.evaluate(() => chrome.storage.local.remove(["config", "links"]));
+  await ctx.route("https://alaycock.github.io/**", (r) => r.fulfill({ status: 200, body: "guide" }));
+  await page.goto("http://go/install").catch(() => {});
+  await page.waitForURL("https://alaycock.github.io/git-go-links/install/", { timeout: 5000 }).catch(() => {});
+  check("go/install works before setup", page.url() === "https://alaycock.github.io/git-go-links/install/", page.url());
+  await page.goto("http://go/golinks").catch(() => {});
+  await page.waitForURL("https://alaycock.github.io/git-go-links/guide/", { timeout: 5000 }).catch(() => {});
+  check("go/golinks works before setup", page.url() === "https://alaycock.github.io/git-go-links/guide/", page.url());
+  await page.goto("http://go/wiki").catch(() => {});
+  await page.locator("#setup").waitFor({ timeout: 5000 }).catch(() => {});
+  check("other names point to setup", (await page.isVisible("#setup")) && !(await page.isVisible("#add")));
+  shots && await page.screenshot({ path: `${shots}/go-not-set-up-light.png`, fullPage: true });
+  await page.goto(app);
+  await page.waitForTimeout(300);
+  check("app opens on settings before setup", await page.isVisible("#view-settings"));
+  await ctx.close();
+});

@@ -58,8 +58,28 @@
         <strong>Choose repos on GitHub</strong> and pick it. Git Go Links fills it with a few starter links.
       </p>
 
+
       <h2>4. Try it</h2>
       <p>Type <code>go/golinks</code> in the address bar and press Enter. It opens the guide to using go links.</p>
+
+      <h2>Setting up the repo for your team</h2>
+      <p>Whoever owns the links repo does this once.</p>
+      <ol>
+        <li>
+          <strong>Give teammates write access.</strong> On GitHub, open the repo's <strong>Settings</strong>, then
+          <strong>Collaborators</strong> (or your organization's team settings), and add them with
+          <strong>Write</strong> access. Without it, they can open links but can't add or change them.
+        </li>
+        <li>
+          <strong>Let the extension save changes.</strong> Git Go Links saves straight to the repo's main branch.
+          If that branch requires pull requests or reviews, saving fails. Leave the main branch open to changes, or
+          let your team edit <code>links.json</code> on GitHub instead.
+        </li>
+        <li>
+          <strong>Give the app access to the repo.</strong> If you didn't when you set it up, click
+          <strong>Choose repos on GitHub</strong> in the extension's settings and pick the repo.
+        </li>
+      </ol>
 
       <div class="next">
         <strong>Next:</strong> <a href="../guide/">learn how to open, add and change go links</a>.

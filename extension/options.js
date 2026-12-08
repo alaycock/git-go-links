@@ -277,11 +277,10 @@ function loadRepos() {
 async function listRepos() {
   const { auth, config } = await api.storage.local.get(["auth", "config"]);
   try {
-    const { installations } = await github(auth.token, "/user/installations?per_page=100");
+    const installations = await allPages(auth.token, "/user/installations", "installations");
     const repos = [];
     for (const { id } of installations) {
-      const { repositories } = await github(auth.token, `/user/installations/${id}/repositories?per_page=100`);
-      repos.push(...repositories);
+      repos.push(...(await allPages(auth.token, `/user/installations/${id}/repositories`, "repositories")));
     }
     repos.sort((a, b) => a.full_name.localeCompare(b.full_name));
 
@@ -301,6 +300,16 @@ async function listRepos() {
     return repos.length;
   } catch (e) {
     say(e.message, "error");
+  }
+}
+
+// GitHub returns at most 100 items a page, so keep asking until a page comes back short.
+async function allPages(token, path, key) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const batch = (await github(token, `${path}?per_page=100&page=${page}`))[key];
+    items.push(...batch);
+    if (batch.length < 100) return items;
   }
 }
 
