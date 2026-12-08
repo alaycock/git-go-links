@@ -13,6 +13,8 @@ const targets = {
   chrome: (m) => {
     delete m.background.scripts;
     delete m.browser_specific_settings;
+    // Only Firefox asks for search access; Chrome opens go/ addresses once it has visited one.
+    delete m.optional_host_permissions;
   },
   firefox: (m) => {
     delete m.background.service_worker;

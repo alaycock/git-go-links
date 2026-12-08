@@ -576,6 +576,25 @@ ol.steps .small {
   margin-left: 6px;
   vertical-align: middle;
 }
+details.manual > summary {
+  width: fit-content;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  list-style: none;
+}
+details.manual > summary::-webkit-details-marker {
+  display: none;
+}
+details.manual > summary:hover {
+  color: var(--text);
+}
+details.manual[open] > summary {
+  margin-bottom: 12px;
+}
+details.manual .actions {
+  margin-top: 16px;
+}
 .card.empty {
   padding: 40px 24px;
   text-align: center;

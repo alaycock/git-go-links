@@ -45,7 +45,7 @@ Add, change, or remove links from the extension, or edit the file on GitHub. Nam
 - To change or delete a link, click the pencil next to it on the links page. To rename one, add the new name and delete the old.
 - Every change is committed straight to the links repo's default branch as you, so you need write access to the repo.
 - Chrome opens `go/name` as an address once it has visited `http://go/`, which the extension does when it's installed. If history is cleared, open any `http://go/` link once.
-- Firefox searches for `go/name` until `browser.fixup.domainwhitelist.go` is set to `true` in `about:config`. The settings page walks you through it.
+- Firefox searches for `go/name` instead of opening it. The settings page asks, once, to let the extension catch those searches on Google, Bing and DuckDuckGo. If you'd rather not grant that, set `browser.fixup.domainwhitelist.go` to `true` in `about:config` instead; the settings page walks you through it.
 - Typing `go`, a space, then the name works in both, and suggests names as you type.
 
 ## Variables

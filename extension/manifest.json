@@ -22,6 +22,11 @@
     "https://api.github.com/*",
     "https://github.com/*"
   ],
+  "optional_host_permissions": [
+    "https://www.google.com/*",
+    "https://www.bing.com/*",
+    "https://duckduckgo.com/*"
+  ],
   "background": {
     "service_worker": "background.js",
     "scripts": [

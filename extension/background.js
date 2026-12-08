@@ -46,20 +46,27 @@ async function setup() {
   await sync();
 }
 
+// Firefox's Google, Bing and DuckDuckGo searches, with q=go%2F<rest> anywhere in the query string.
+const SEARCH_FILTER =
+  "^https://(?:www\\.google\\.com/search|www\\.bing\\.com/search|duckduckgo\\.com/)\\?(?:.*&)?q=go%2F([^&]*).*$";
+
 // Sends go/<anything> to go.html, which looks the name up.
+// Firefox searches a typed go/name instead of opening it unless about:config says otherwise, so there a
+// search for go/name is caught too. That rule only fires once the person grants the optional search access.
 async function installRedirectRules() {
+  const redirect = (id, regexFilter) => ({
+    id,
+    priority: 1,
+    action: { type: "redirect", redirect: { regexSubstitution: `${GO_PAGE}#\\1` } },
+    condition: { regexFilter, resourceTypes: ["main_frame"] },
+  });
+  const rules = [redirect(1, "^https?://go/(.*)$")];
+  if (IS_FIREFOX) rules.push(redirect(2, SEARCH_FILTER));
   // Replace every existing rule, including ones older versions added.
   const existing = await api.declarativeNetRequest.getDynamicRules();
   await api.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: existing.map((rule) => rule.id),
-    addRules: [
-      {
-        id: 1,
-        priority: 1,
-        action: { type: "redirect", redirect: { regexSubstitution: `${GO_PAGE}#\\1` } },
-        condition: { regexFilter: "^https?://go/(.*)$", resourceTypes: ["main_frame"] },
-      },
-    ],
+    addRules: rules,
   });
 }
 

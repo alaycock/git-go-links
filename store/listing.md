@@ -68,11 +68,12 @@ Upload `dist/git-go-links-firefox-<version>.zip`, and choose **On this site** so
 - **Source code:** No. The code isn't minified or bundled.
 - **Categories:** Search Tools
 - **Data collection:** declared in the manifest as authentication information.
+- **Optional permissions:** `www.google.com`, `www.bing.com` and `duckduckgo.com`, requested from the settings page to catch searches for go/ names. The Chrome package doesn't include them.
 
 **Description:** use the description above, and add this paragraph after the bullet list:
 
 ```text
-Firefox needs a one-time about:config setting before it opens go/ addresses instead of searching for them. The extension doesn't change it for you: its settings page shows the three steps when you install it. Typing "go", a space, and a name works without the setting.
+Firefox searches for go/ addresses instead of opening them, so the settings page asks once for access to Google, Bing and DuckDuckGo. The extension uses it only to send searches for go/ names to your link. Rather not allow it? The settings page also shows how to change a Firefox setting instead.
 ```
 
 **Notes to reviewer**
@@ -80,5 +81,9 @@ Firefox needs a one-time about:config setting before it opens go/ addresses inst
 ```text
 No build step: the package is the extension folder from https://github.com/alaycock/git-go-links as written. go/install and go/golinks open the guides without signing in. Everything else needs a GitHub sign-in through GitHub's device flow; the token is stored in browser.storage.local and sent only to api.github.com.
 
-Firefox searches for go/name unless the preference browser.fixup.domainwhitelist.go is true. The extension never reads or sets this preference. On install, its settings page (the #firefox-setup card in options.html) shows the user how to add it in about:config themselves; "Copy" puts the preference name on the clipboard and "I've done this" only stores a flag in browser.storage.local. To test without the preference, type "go install" (go, a space, then the name) in the address bar; to test go/ addresses, set the preference to true first.
+Firefox searches for go/name instead of opening it. On install, the settings page (the #firefox-setup card in options.html) asks the user to click "Allow go/ links", which requests the optional host permissions for www.google.com, www.bing.com and duckduckgo.com. A declarativeNetRequest rule (SEARCH_FILTER in background.js) then redirects only searches whose q parameter starts with go/ to the extension's go.html; other searches are untouched, and nothing is read or stored. Without that access the rule never fires.
+
+Users who decline can expand "Change a Firefox setting instead", which shows how to set browser.fixup.domainwhitelist.go to true in about:config themselves. The extension never reads or sets that preference: "Copy" puts its name on the clipboard and "I've done this" only stores a flag in browser.storage.local.
+
+To test: click "Allow go/ links" on the settings page, then type go/install in the address bar.
 ```

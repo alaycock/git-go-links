@@ -16,7 +16,9 @@ const PORT = 9333;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ffbidi-"));
 fs.writeFileSync(
   path.join(profile, "user.js"),
-  `user_pref("extensions.webextensions.uuids", ${JSON.stringify(JSON.stringify({ "git-go-links@alaycock": UUID }))});\n`,
+  `user_pref("extensions.webextensions.uuids", ${JSON.stringify(JSON.stringify({ "git-go-links@alaycock": UUID }))});\n` +
+    // Grant optional permission requests without the prompt, which WebDriver can't click.
+    `user_pref("extensions.webextOptionalPermissionPrompts", false);\n`,
 );
 const ff = spawn(FIREFOX, [
   "-headless", "-no-remote", "-profile", profile, `--remote-debugging-port=${PORT}`,
@@ -89,23 +91,33 @@ try {
     for (let i = 0; i < 60 && !done(t); i++) (await sleep(250)), (t = await text(id));
     return t;
   };
-  const visible = (id) => evaluate(`!!document.getElementById("${id}").offsetParent`);
+  // checkVisibility also sees through a closed <details>, which offsetParent doesn't.
+  const visible = (id) => evaluate(`document.getElementById("${id}").checkVisibility()`);
+  // A real click, for buttons that ask for permissions, which needs a user gesture.
+  const realClick = async (selector) => {
+    const { nodes } = await cmd("browsingContext.locateNodes", { context, locator: { type: "css", value: selector } });
+    await cmd("input.performActions", {
+      context,
+      actions: [{ type: "pointer", id: "mouse", actions: [
+        { type: "pointerMove", x: 0, y: 0, origin: { type: "element", element: { sharedId: nodes[0].sharedId } } },
+        { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
+      ] }],
+    });
+  };
+  const searchAccess = () =>
+    evaluate(`browser.permissions.contains({ origins: browser.runtime.getManifest().optional_host_permissions })`);
   check("Firefox setup comes first", await visible("firefox-setup"));
   check("sign-in waits for the Firefox setup", !(await visible("sign-in")) && !(await visible("links")));
-  await evaluate(`document.getElementById("firefox-done").click()`);
-  await sleep(300);
-  check("done hides the Firefox setup", !(await visible("firefox-setup")));
+  check("the about:config steps start folded away", (await visible("firefox-allow")) && !(await visible("firefox-done")));
+  await realClick("#firefox-allow");
+  for (let i = 0; i < 20 && (await visible("firefox-setup")); i++) await sleep(250);
+  check("allowing hides the Firefox setup", !(await visible("firefox-setup")));
+  check("allowing grants search access", await searchAccess());
   check("then settings open signed out", await visible("sign-in"));
 
-  // Real click (sign-in asks for permissions, which needs a user gesture), against real github.com.
-  const { nodes } = await cmd("browsingContext.locateNodes", { context, locator: { type: "css", value: "#sign-in" } });
-  await cmd("input.performActions", {
-    context,
-    actions: [{ type: "pointer", id: "mouse", actions: [
-      { type: "pointerMove", x: 0, y: 0, origin: { type: "element", element: { sharedId: nodes[0].sharedId } } },
-      { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
-    ] }],
-  });
+
+  // Real click (sign-in asks for permissions), against real github.com.
+  await realClick("#sign-in");
   const signIn = await waitText("status", (t) => t.includes("sign-in failed") || t.includes("Enter"));
   const code = await text("user-code");
   check("sign-in reaches github.com", signIn.includes("sign-in failed") || /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code), signIn || code);
@@ -129,6 +141,11 @@ try {
   await go("http://go/gh", "https://example.com/github");
   await go("http://go/docs/setup?x=1", "https://example.com/docs/setup?x=1");
   await go("http://go/team/design", "https://example.com/teams/design/members");
+
+  // With search access, Firefox's searches for go/ names open the link too.
+  await go("https://www.google.com/search?client=firefox-b-d&q=go%2Fgh", "https://example.com/github");
+  await go("https://www.bing.com/search?pc=MOZI&form=MOZLBR&q=go%2Fteam%2Fdesign", "https://example.com/teams/design/members");
+  await go("https://duckduckgo.com/?t=ffab&q=go%2Fdocs%2Fsetup", "https://example.com/docs/setup");
   await go("http://go/nope", /go\.html#nope$/);
   await sleep(1500);
   check("miss page offers to add it", await evaluate(`!document.getElementById("add").hidden`));
@@ -150,6 +167,17 @@ try {
   check("search filters by description", shown === 1, String(shown));
   const dialog = await evaluate(`(() => { document.querySelector('[aria-label="Edit go/docs"]').click(); return document.getElementById("link-dialog").open && document.getElementById("link-url").value; })()`);
   check("edit dialog opens with the link", dialog === "https://example.com/docs/", String(dialog));
+
+  // Taking the search access away brings the setup back, and the about:config route also finishes it.
+  await evaluate(`browser.permissions.remove({ origins: browser.runtime.getManifest().optional_host_permissions })`);
+  await evaluate(`location.reload()`).catch(() => {});
+  await sleep(1000);
+  check("revoking search access shows the setup again", await visible("firefox-setup"));
+  await evaluate(`document.getElementById("firefox-manual").open = true`);
+  check("the about:config steps unfold", await visible("firefox-done"));
+  await evaluate(`document.getElementById("firefox-done").click()`);
+  await sleep(300);
+  check("done hides the Firefox setup", !(await visible("firefox-setup")));
 
   // Before setup, the built-in guides still work.
   await evaluate(`browser.storage.local.remove(["config", "links"])`);

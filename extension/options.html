@@ -147,19 +147,25 @@
         <section id="firefox-setup" class="card" hidden>
           <div class="card-head">
             <h2>Let Firefox open go/ links</h2>
-            <p class="muted">Go links won't work until it's set up.</p>
+            <p class="muted">Firefox needs your OK before typing go/name opens your link.</p>
           </div>
-          <ol class="steps">
-            <li>Open a new tab, type <code>about:config</code> and press Enter. Click <strong>Accept the Risk and Continue</strong>.</li>
-            <li>
-              Paste <code>browser.fixup.domainwhitelist.go</code> into the search box.
-              <button id="copy-pref" class="small">Copy</button>
-            </li>
-            <li>Choose <strong>Boolean</strong> and click <strong>+</strong>. It should say <strong>true</strong>.</li>
-          </ol>
           <div class="actions">
-            <button id="firefox-done" class="primary">I've done this</button>
+            <button id="firefox-allow" class="primary">Allow go/ links</button>
           </div>
+          <details id="firefox-manual" class="manual">
+            <summary class="small muted">Rather not give Git Go Links more access? Change a Firefox setting instead.</summary>
+            <ol class="steps">
+              <li>Open a new tab, type <code>about:config</code> and press Enter. Click <strong>Accept the Risk and Continue</strong>.</li>
+              <li>
+                Paste <code>browser.fixup.domainwhitelist.go</code> into the search box.
+                <button id="copy-pref" class="small">Copy</button>
+              </li>
+              <li>Choose <strong>Boolean</strong> and click <strong>+</strong>. It should say <strong>true</strong>.</li>
+            </ol>
+            <div class="actions">
+              <button id="firefox-done">I've done this</button>
+            </div>
+          </details>
         </section>
       </section>
     </main>

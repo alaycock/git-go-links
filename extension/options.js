@@ -3,8 +3,10 @@ const api = globalThis.browser ?? chrome;
 const $ = (id) => document.getElementById(id);
 // Firefox lets people withhold or revoke these, and redirects, sign-in and sync need all of them.
 const origins = api.runtime.getManifest().host_permissions;
-// Firefox doesn't learn that go is a host from visits, so it needs a one-time setting before anything else.
+// Firefox doesn't learn that go is a host from visits, so before anything else it needs either search access,
+// to catch searches for go/name, or a one-time about:config setting.
 const IS_FIREFOX = location.protocol === "moz-extension:";
+const SEARCH_ORIGINS = api.runtime.getManifest().optional_host_permissions ?? [];
 const FIREFOX_PREF = "browser.fixup.domainwhitelist.go";
 const EDIT_ICON =
   '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
@@ -49,7 +51,8 @@ async function render() {
 // Shows #links or #settings; before a repo is chosen, settings is the only useful view.
 async function showView() {
   const { config, firefoxSetupDone } = await api.storage.local.get(["config", "firefoxSetupDone"]);
-  const setupFirst = IS_FIREFOX && !firefoxSetupDone;
+  const setupFirst =
+    IS_FIREFOX && !firefoxSetupDone && !(await api.permissions.contains({ origins: SEARCH_ORIGINS }));
   document.body.classList.toggle("setup-first", setupFirst);
   $("firefox-setup").hidden = !setupFirst;
   const view = setupFirst ? "settings" : location.hash.slice(1) || (config ? "links" : "settings");
@@ -199,6 +202,14 @@ $("delete-link").addEventListener("click", () => {
     return;
   }
   saveChange({ type: "remove", name: editing }, `Deleted go/${editing}.`);
+});
+
+$("firefox-allow").addEventListener("click", async () => {
+  // Must run before any await, or Firefox refuses to show the prompt.
+  // Asks for the go/ and GitHub access too, so signing in doesn't prompt a second time.
+  if (!(await api.permissions.request({ origins: [...origins, ...SEARCH_ORIGINS] }))) return;
+  say("Done. Try typing go/golinks in the address bar.", "success");
+  showView();
 });
 
 $("copy-pref").addEventListener("click", async () => {
