@@ -1,6 +1,6 @@
 // GitHub calls shared by the background script and the settings page.
 // Sign-in uses the GitHub App's device flow, which needs only its public client ID, never a secret.
-const GITHUB_APP = { clientId: "Iv23liP6eXX198VgI2ih", slug: "gitgolinks" };
+const GITHUB_APP = { clientId: "Iv23liP6eXX198VgI2ih", slug: "git-go-links" };
 
 class GitHubError extends Error {
   constructor(message, status) {
