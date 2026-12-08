@@ -2,15 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Go links settings</title>
+    <title>Git Go Links settings</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <main>
-      <h1>Go links settings</h1>
+      <h1>Git Go Links settings</h1>
 
       <section id="signed-out" hidden>
-        <p>Go links keeps your links in a GitHub repo. Sign in with GitHub to start.</p>
+        <p>Git Go Links keeps your links in a GitHub repo. Sign in with GitHub to start.</p>
         <button id="sign-in">Sign in with GitHub</button>
         <div id="device" hidden>
           <p>Enter this code on GitHub. It's copied to your clipboard.</p>
@@ -22,17 +22,29 @@
       <section id="signed-in" hidden>
         <p>Signed in to GitHub as <strong id="login"></strong>. <a href="#" id="sign-out">Sign out</a></p>
 
-        <label for="repo">Links repo</label>
-        <div class="row tight">
-          <select id="repo"></select>
-          <button id="use">Use this repo</button>
+        <div id="no-repos" hidden>
+          <p>Next, choose the repo for your go links. GitHub asks you to give the Git Go Links app access to it.</p>
+          <p class="row tight">
+            <a id="install" class="button" target="_blank">Choose repos on GitHub</a>
+            <button id="refresh">Refresh</button>
+          </p>
+          <small>
+            No repo yet? <a id="create" target="_blank">Create a private repo</a> first, then choose it.
+            If it has no links.json, Git Go Links adds one with a short README.
+          </small>
         </div>
-        <small>
-          The list shows repos you've given the Go links app access to.
-          <a id="create" target="_blank">Create a private repo</a>, then
-          <a id="install" target="_blank">give the app access to it</a>. Come back here and it shows up.
-          If the repo has no links.json, Go links adds one with a short README.
-        </small>
+
+        <div id="has-repos" hidden>
+          <label for="repo">Links repo</label>
+          <div class="row tight">
+            <select id="repo"></select>
+            <button id="use">Use this repo</button>
+          </div>
+          <small>
+            Missing a repo? <a id="install-more" target="_blank">Give the app access to it</a>, then
+            <a href="#" id="refresh-more">refresh</a>. If the repo has no links.json, Git Go Links adds one with a short README.
+          </small>
+        </div>
       </section>
 
       <p id="status"></p>

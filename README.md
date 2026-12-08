@@ -1,4 +1,4 @@
-# Go links
+# Git Go Links
 
 Type `go/name` in Chrome or Firefox to open a shared link. Your team keeps its links in a `links.json` file in a private GitHub repo, and this extension syncs them. There's no server to run.
 
@@ -14,10 +14,10 @@ Type `go/name` in Chrome or Firefox to open a shared link. Your team keeps its l
 The extension opens its settings when you install it.
 
 1. Click **Sign in with GitHub** and enter the code it shows on GitHub.
-2. Pick the repo for your links. To start a new one, use the settings page's links to create a private repo and give the Go links app access to it. To join your team's, ask whoever owns the repo to give the app access to it.
+2. Pick the repo for your links. To start a new one, use the settings page's links to create a private repo and give the Git Go Links app access to it. To join your team's, ask whoever owns the repo to give the app access to it.
 3. Click **Use this repo**. If the repo has no `links.json`, the extension adds one, plus a short README if there isn't one.
 
-The extension can only reach repos you've given the Go links app access to, and only their files. Your sign-in stays in your browser. To revoke it, remove Go links under **Applications** in your GitHub settings.
+The extension can only reach repos you've given the Git Go Links app access to, and only their files. Your sign-in stays in your browser. To revoke it, remove Git Go Links under **Applications** in your GitHub settings.
 
 `links.json` maps names to `http(s)` URLs:
 

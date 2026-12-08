@@ -4,12 +4,20 @@ const $ = (id) => document.getElementById(id);
 // Firefox lets people withhold or revoke these, and redirects, sign-in and sync need all of them.
 const origins = api.runtime.getManifest().host_permissions;
 
-$("create").href = "https://github.com/new?name=golinks-data&visibility=private&description=Go%20links";
-$("install").href = `https://github.com/apps/${GITHUB_APP.slug}/installations/new`;
+$("create").href = "https://github.com/new?name=go-links&visibility=private&description=Links%20for%20Git%20Go%20Links";
+$("install").href = $("install-more").href = `https://github.com/apps/${GITHUB_APP.slug}/installations/new`;
 
 render();
 // Pick up a repo created or granted on GitHub when you come back to this tab.
 window.addEventListener("focus", () => $("signed-in").hidden || loadRepos());
+for (const id of ["refresh", "refresh-more"]) {
+  $(id).addEventListener("click", async (event) => {
+    event.preventDefault();
+    say("Checking GitHub…");
+    const count = await loadRepos();
+    if (count !== undefined) say(count ? "" : "Still no repos. Choose one on GitHub, then refresh.");
+  });
+}
 
 async function render() {
   const { auth, status } = await api.storage.local.get(["auth", "status"]);
@@ -21,7 +29,7 @@ async function render() {
   }
   if (!(await api.permissions.contains({ origins }))) {
     $("allow").hidden = false;
-    return say("Go links needs access to go/ addresses and GitHub.");
+    return say("Git Go Links needs access to go/ addresses and GitHub.");
   }
   showStatus(status);
 }
@@ -32,7 +40,7 @@ $("allow").addEventListener("click", async () => {
 
 $("sign-in").addEventListener("click", async () => {
   // Must run before any await, or Firefox refuses to show the prompt.
-  if (!(await api.permissions.request({ origins }))) return say("Go links can't work without that access.");
+  if (!(await api.permissions.request({ origins }))) return say("Git Go Links can't work without that access.");
   $("sign-in").disabled = true;
   try {
     const token = await deviceFlow();
@@ -51,7 +59,7 @@ $("sign-in").addEventListener("click", async () => {
 $("sign-out").addEventListener("click", async (event) => {
   event.preventDefault();
   await api.storage.local.remove(["auth", "config", "links", "etag", "status"]);
-  say("Signed out. To revoke access fully, remove Go links from your GitHub settings under Applications.");
+  say("Signed out. To revoke access fully, remove Git Go Links from your GitHub settings under Applications.");
   render();
 });
 
@@ -116,8 +124,9 @@ async function listRepos() {
       ...repos.map((r) => new Option(r.full_name, r.full_name, false, r.full_name === keep)),
     );
     for (const [i, r] of repos.entries()) select.options[i].dataset.branch = r.default_branch;
-    if (!repos.length) select.append(new Option("No repos yet", "", true, true));
-    select.disabled = $("use").disabled = !repos.length;
+    $("no-repos").hidden = repos.length > 0;
+    $("has-repos").hidden = repos.length === 0;
+    return repos.length;
   } catch (e) {
     say(e.message);
   }
@@ -162,8 +171,8 @@ async function addStarterFiles(token, repo, branch) {
   if (await exists("README.md")) return;
   await add(
     "README.md",
-    "# Go links\n\n" +
-      "This repo holds go links for the [Go links extension](https://github.com/alaycock/golinks). " +
+    "# Git Go Links\n\n" +
+      "This repo holds go links for the [Git Go Links extension](https://github.com/alaycock/git-go-links). " +
       "Each entry in `links.json` maps a name to a URL, so `go/name` opens it.\n\n" +
       "Add links from the extension, or edit `links.json` here.\n",
   );
