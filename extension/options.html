@@ -123,7 +123,7 @@
               </div>
               <p class="hint">
                 No repo yet? <a id="create" target="_blank">Create a private repo</a> first, then choose it.
-                If it's new and has no links.json, Git Go Links adds one with a short README.
+                If it has no links.json yet, Git Go Links offers to add one.
               </p>
             </div>
 
@@ -135,9 +135,17 @@
                   <button id="use" class="primary">Use this repo</button>
                 </div>
               </div>
+              <div id="confirm" class="confirm" role="group" aria-labelledby="confirm-title" hidden>
+                <p id="confirm-title" class="confirm-title"></p>
+                <p id="confirm-text"></p>
+                <div class="actions">
+                  <button id="confirm-yes" class="primary"></button>
+                  <button id="confirm-no"></button>
+                </div>
+              </div>
               <p class="hint">
                 Missing a repo? <a id="install-more" target="_blank">Give the app access to it</a>, then
-                <a href="#" id="refresh-more">refresh</a>. If the repo is new and has no links.json, Git Go Links adds one with a short README.
+                <a href="#" id="refresh-more">refresh</a>. If the repo has no links.json yet, Git Go Links offers to add one.
               </p>
             </div>
           </section>

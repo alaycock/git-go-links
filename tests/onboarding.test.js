@@ -120,6 +120,10 @@ run(async () => {
 
   await page.selectOption("#repo", "alaycock/golinks-data");
   await page.click("#use");
+  await page.locator("#confirm-title", { hasText: "Set up alaycock/golinks-data for go links?" }).waitFor({ timeout: 10000 });
+  check("new repo asks first, without writing", puts.length === 0 && (await page.textContent("#confirm-text")).includes("short README"));
+  await shoot(page, "settings-confirm-new");
+  await page.click("#confirm-yes");
   await page.locator("#status", { hasText: "links are ready" }).waitFor({ timeout: 10000 });
   check("empty repo gets starter files", puts.map((p) => `${p.path}:${p.branch ?? "default"}`).join(",") === "links.json:default,README.md:default", puts.map((p) => p.path).join(","));
   const starter = JSON.parse(repos["alaycock/golinks-data"].files["links.json"].text);
@@ -163,19 +167,33 @@ run(async () => {
   await go.waitForURL("https://example.test/wiki", { timeout: 5000 }).catch(() => {});
   check("old repo's links dropped, new ones work", go.url() === "https://example.test/wiki", go.url());
 
-  // A repo already in use, with no links.json, is left alone.
+  // A repo already in use, with no links.json, warns, and backing out writes nothing.
   const beforeApp = puts.length;
   await page.selectOption("#repo", "alaycock/app");
   await page.click("#use");
-  await page.locator("#status", { hasText: "won't add one" }).waitFor({ timeout: 10000 });
+  await page.locator("#confirm-title", { hasText: "alaycock/app already has other files" }).waitFor({ timeout: 10000 });
+  check("repo in use warns", (await page.getAttribute("#confirm", "data-tone")) === "warn" && (await page.textContent("#confirm-yes")) === "Use it anyway");
+  await shoot(page, "settings-confirm-in-use");
+  await page.click("#confirm-no");
   const kept = await sw.evaluate(() => chrome.storage.local.get("config"));
-  check("repo in use isn't written to", puts.length === beforeApp && kept.config.repo === "alaycock/other", `${puts.length - beforeApp} writes, ${kept.config.repo}`);
+  check("backing out writes nothing", puts.length === beforeApp && kept.config.repo === "alaycock/other" && (await page.isHidden("#confirm")), `${puts.length - beforeApp} writes, ${kept.config.repo}`);
 
-  // A new repo with only a README and license still gets links.json, and keeps its README.
+  // Going ahead anyway adds links.json and keeps the repo's README.
+  await page.click("#use");
+  await page.locator("#confirm-yes", { hasText: "Use it anyway" }).waitFor({ timeout: 10000 });
+  await page.click("#confirm-yes");
+  await page.locator("#status", { hasText: "Syncing alaycock/app" }).waitFor({ timeout: 10000 });
+  check("use it anyway adds links.json only", puts.slice(beforeApp).map((p) => `${p.repo}:${p.path}`).join(",") === "alaycock/app:links.json");
+
+  // A repo with only a README and license counts as new.
+  const beforeFresh = puts.length;
   await page.selectOption("#repo", "alaycock/fresh");
   await page.click("#use");
+  await page.locator("#confirm-title", { hasText: "Set up alaycock/fresh for go links?" }).waitFor({ timeout: 10000 });
+  check("near-empty repo skips the README line", !(await page.textContent("#confirm-text")).includes("README"));
+  await page.click("#confirm-yes");
   await page.locator("#status", { hasText: "Syncing alaycock/fresh" }).waitFor({ timeout: 10000 });
-  const added = puts.slice(beforeApp).map((p) => `${p.repo}:${p.path}`).join(",");
+  const added = puts.slice(beforeFresh).map((p) => `${p.repo}:${p.path}`).join(",");
   check("near-empty repo gets links.json only", added === "alaycock/fresh:links.json", added);
 
   // A revoked sign-in says so.

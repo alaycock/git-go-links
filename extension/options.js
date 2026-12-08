@@ -344,20 +344,23 @@ async function allPages(token, path, key) {
   }
 }
 
+// Picking a repo with no links.json asks first, since setting it up commits to it.
+let pendingRepo = null;
+
 $("use").addEventListener("click", async () => {
   const { auth } = await api.storage.local.get("auth");
   const option = $("repo").selectedOptions[0];
   const repo = option.value;
   const branch = option.dataset.branch;
+  hideConfirm();
   $("use").disabled = true;
-  say(`Setting up ${repo}…`);
+  say(`Checking ${repo}…`);
   try {
-    await addStarterFiles(auth.token, repo, branch);
-    // Drop the old repo's links and ETag so the new one is fetched in full.
-    await api.storage.local.set({ config: { repo, branch, path: "links.json" }, links: {}, groups: {}, etag: null });
-    const status = await api.runtime.sendMessage({ type: "sync" });
-    say(status.error ? "" : `Syncing ${repo}. Your links are ready.`, "success");
-    loadRepos();
+    const found = await inspectRepo(auth.token, repo, branch);
+    if (found.hasLinks) return await useRepo(repo, branch);
+    say("");
+    pendingRepo = { repo, branch, ...found };
+    showConfirm(pendingRepo);
   } catch (e) {
     say(e.message, "error");
   } finally {
@@ -365,39 +368,93 @@ $("use").addEventListener("click", async () => {
   }
 });
 
-// What GitHub's new-repo form can add. A repo with anything else is in use, so we won't write to it.
+function showConfirm({ repo, branch, empty, hasReadme }) {
+  const readme = hasReadme ? "" : " It'll add a short README too.";
+  $("confirm").dataset.tone = empty ? "" : "warn";
+  if (empty) {
+    $("confirm-title").textContent = `Set up ${repo} for go links?`;
+    $("confirm-text").textContent =
+      `Git Go Links will add links.json, the file that holds your go links, with a few starter links.${readme}`;
+    $("confirm-yes").textContent = "Set up repo";
+    $("confirm-no").textContent = "Cancel";
+  } else {
+    $("confirm-title").textContent = `${repo} already has other files`;
+    $("confirm-text").textContent =
+      "It has no go links yet, so it might not be the repo you meant. If you use it, Git Go Links will add " +
+      `links.json, the file that holds your go links, to its ${branch} branch.${readme}`;
+    $("confirm-yes").textContent = "Use it anyway";
+    $("confirm-no").textContent = "Choose another repo";
+  }
+  $("confirm").hidden = false;
+  $("confirm-yes").focus();
+}
+
+function hideConfirm() {
+  pendingRepo = null;
+  $("confirm").hidden = true;
+}
+
+$("confirm-no").addEventListener("click", () => {
+  hideConfirm();
+  $("repo").focus();
+});
+$("repo").addEventListener("change", hideConfirm);
+
+$("confirm-yes").addEventListener("click", async () => {
+  const pending = pendingRepo;
+  if (!pending) return;
+  const { auth } = await api.storage.local.get("auth");
+  $("confirm-yes").disabled = true;
+  say(`Setting up ${pending.repo}…`);
+  try {
+    await addStarterFiles(auth.token, pending);
+    hideConfirm();
+    await useRepo(pending.repo, pending.branch);
+  } catch (e) {
+    say(e.message, "error");
+  } finally {
+    $("confirm-yes").disabled = false;
+  }
+});
+
+async function useRepo(repo, branch) {
+  // Drop the old repo's links and ETag so the new one is fetched in full.
+  await api.storage.local.set({ config: { repo, branch, path: "links.json" }, links: {}, groups: {}, etag: null });
+  const status = await api.runtime.sendMessage({ type: "sync" });
+  say(status.error ? "" : `Syncing ${repo}. Your links are ready.`, "success");
+  loadRepos();
+}
+
+// What GitHub's new-repo form can add. A repo with anything else is probably in use for something else.
 const STARTER_SAFE = /^(readme|license|licence|copying)(\.[\w.-]+)?$|^\.git(ignore|attributes)$/i;
 
-// Sets up a near-empty repo with no links.json: adds one with starter links, plus a README if it has none.
-async function addStarterFiles(token, repo, branch) {
-  const found = (path) =>
-    githubFetch(token, path).then(
-      () => true,
-      (e) => (e.status === 404 ? false : Promise.reject(e)),
-    );
+// Looks at the top of the repo: whether it has links.json, a README, and anything beyond starter files.
+async function inspectRepo(token, repo, branch) {
   // A brand-new repo has no branch yet; the first commit creates the default one.
-  const hasBranch = await found(`/repos/${repo}/branches/${encodeURIComponent(branch)}`);
-  const exists = async (path) =>
-    hasBranch && found(`/repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`);
+  const hasBranch = await githubFetch(token, `/repos/${repo}/branches/${encodeURIComponent(branch)}`).then(
+    () => true,
+    (e) => (e.status === 404 ? false : Promise.reject(e)),
+  );
+  const root = hasBranch ? await github(token, `/repos/${repo}/contents/?ref=${encodeURIComponent(branch)}`) : [];
+  const has = (name) => root.some((item) => item.type === "file" && item.name === name);
+  return {
+    hasBranch,
+    hasLinks: has("links.json"),
+    hasReadme: has("README.md"),
+    empty: root.every((item) => item.type === "file" && STARTER_SAFE.test(item.name)),
+  };
+}
+
+// Adds links.json with starter links, plus a README if the repo has none.
+async function addStarterFiles(token, { repo, branch, hasBranch, hasReadme }) {
   const add = (path, text) =>
     putFile(token, repo, { path, text, branch: hasBranch ? branch : undefined, message: `Add ${path}` });
-
-  if (await exists("links.json")) return;
-  if (hasBranch) {
-    const root = await github(token, `/repos/${repo}/contents/?ref=${encodeURIComponent(branch)}`);
-    if (root.some((item) => item.type !== "file" || !STARTER_SAFE.test(item.name))) {
-      throw new Error(
-        `${repo} has no links.json, and it already holds other files, so Git Go Links won't add one. ` +
-          "Pick the repo that holds your links, or use a new, empty repo.",
-      );
-    }
-  }
   const starter = {
     ...GUIDE_LINKS,
     links: { url: `https://github.com/${repo}/blob/${branch}/links.json`, description: "Add, change or remove go links" },
   };
   await add("links.json", `${JSON.stringify(starter, null, 2)}\n`);
-  if (await exists("README.md")) return;
+  if (hasReadme) return;
   await add(
     "README.md",
     "# Git Go Links\n\n" +

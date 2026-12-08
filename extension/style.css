@@ -354,6 +354,31 @@ button:disabled {
   cursor: default;
 }
 
+/* Asks before setting up a repo */
+.confirm {
+  padding: 14px 16px;
+  font-size: 13px;
+  color: var(--info-text);
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius-sm);
+}
+.confirm[data-tone="warn"] {
+  color: var(--error-text);
+  background: var(--error-bg);
+  border-color: var(--error-border);
+}
+.confirm > * + * {
+  margin-top: 8px;
+}
+.confirm .actions {
+  margin-top: 12px;
+}
+.confirm-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
 /* Notices */
 .notice {
   margin-bottom: 16px;
