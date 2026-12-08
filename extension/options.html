@@ -65,7 +65,7 @@
               <kbd>/</kbd>
             </label>
           </div>
-          <table id="links">
+          <table id="links" class="links-table">
             <thead>
               <tr><th class="name">Name</th><th>Opens</th><th class="row-actions"><span class="visually-hidden">Actions</span></th></tr>
             </thead>
@@ -180,10 +180,10 @@
             <label for="link-name">Name</label>
             <div class="input-group">
               <span class="prefix">go/</span>
-              <input id="link-name" placeholder="standup" required pattern="[\w.\-]+" autocomplete="off" />
+              <input id="link-name" placeholder="standup" required pattern="[\w.\-]+(/[\w.\-]+)*" autocomplete="off" />
             </div>
           </div>
-          <div>
+          <div id="url-field">
             <label for="link-url">URL</label>
             <input id="link-url" type="url" placeholder="https://…" required />
           </div>
@@ -204,6 +204,7 @@
 
     <script src="guides.js"></script>
     <script src="github.js"></script>
+    <script src="tree.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

@@ -30,6 +30,8 @@ const actions = {
   add: (msg) => addLink(msg.name, msg.url, msg.description),
   update: (msg) => updateLink(msg.name, msg.url, msg.description),
   remove: (msg) => removeLink(msg.name),
+  describe: (msg) => describeGroup(msg.name, msg.description),
+  removeGroup: (msg) => removeGroup(msg.name),
 };
 api.runtime.onMessage.addListener((msg, _sender, reply) => {
   const action = actions[msg.type];
@@ -88,8 +90,8 @@ async function fetchLinks() {
     );
     if (res.status === 304) return setStatus({ syncedAt: Date.now(), error: null });
 
-    const links = parseLinks(await res.text());
-    await api.storage.local.set({ links, etag: res.headers.get("ETag") });
+    const { links, groups } = parseLinks(await res.text());
+    await api.storage.local.set({ links, groups, etag: res.headers.get("ETag") });
     return setStatus({ syncedAt: Date.now(), error: null });
   } catch (e) {
     // Keep the last good links so a bad edit or outage doesn't break every go link.
@@ -100,9 +102,29 @@ async function fetchLinks() {
 async function addLink(name, url, description) {
   ({ name, url, description } = checkLink(name, url, description));
   await changeLinks((data) => {
-    const taken = findName(data, name);
-    if (taken) throw new Error(`go/${name} already points to ${data[taken].url ?? data[taken]}. Edit it in the list instead.`);
-    data[name] = entry(url, description);
+    const parts = name.split("/");
+    const last = parts.pop();
+    // Groups along the way are made as needed, but a name that's already a link can't hold others.
+    let map = data;
+    for (let i = 0; i < parts.length; i++) {
+      const key = findKey(map, parts[i]);
+      if (key === undefined) {
+        map[parts[i]] = { links: {} };
+        map = map[parts[i]].links;
+      } else if (isGroup(map[key])) {
+        map = map[key].links;
+      } else {
+        throw new Error(`go/${parts.slice(0, i + 1).join("/")} is a link, so it can't hold other links. Pick another name.`);
+      }
+    }
+    const taken = findKey(map, last);
+    if (taken !== undefined && isGroup(map[taken])) {
+      throw new Error(`go/${name} is a group. Add your link inside it, like go/${name}/something.`);
+    }
+    if (taken !== undefined) {
+      throw new Error(`go/${name} already points to ${map[taken].url ?? map[taken]}. Edit it in the list instead.`);
+    }
+    map[last] = entry(url, description);
     return `Add go/${name}`;
   });
   return { url };
@@ -111,9 +133,9 @@ async function addLink(name, url, description) {
 async function updateLink(name, url, description) {
   ({ name, url, description } = checkLink(name, url, description));
   await changeLinks((data) => {
-    const key = findName(data, name);
-    if (!key) throw new Error(`go/${name} was removed. Add it again instead.`);
-    data[key] = entry(url, description);
+    const found = locate(data, name);
+    if (!found || isGroup(found.map[found.key])) throw new Error(`go/${name} was removed. Add it again instead.`);
+    found.map[found.key] = entry(url, description);
     return `Update go/${name}`;
   });
   return { url };
@@ -122,9 +144,40 @@ async function updateLink(name, url, description) {
 async function removeLink(name) {
   name = name.trim().toLowerCase();
   await changeLinks((data) => {
-    const key = findName(data, name);
-    if (!key) return null;
-    delete data[key];
+    const found = locate(data, name);
+    if (!found || isGroup(found.map[found.key])) return null;
+    delete found.map[found.key];
+    pruneGroups(data, name);
+    return `Remove go/${name}`;
+  });
+  return {};
+}
+
+// Sets or clears a group's description, like "Links for the AI platform team".
+async function describeGroup(name, description = "") {
+  name = name.trim().toLowerCase();
+  description = description.trim();
+  await changeLinks((data) => {
+    const found = locate(data, name);
+    if (!found || !isGroup(found.map[found.key])) throw new Error(`go/${name} isn't a group anymore.`);
+    const group = found.map[found.key];
+    if ((group.description ?? "") === description) return null;
+    // Keep "description" before "links" so the file reads top-down.
+    found.map[found.key] = description ? { description, links: group.links } : { links: group.links };
+    return `Describe go/${name}`;
+  });
+  return {};
+}
+
+// Only an empty group can be removed, so a slip can't take a whole group's links with it.
+async function removeGroup(name) {
+  name = name.trim().toLowerCase();
+  await changeLinks((data) => {
+    const found = locate(data, name);
+    if (!found || !isGroup(found.map[found.key])) return null;
+    if (Object.keys(found.map[found.key].links).length) throw new Error(`go/${name} still has links. Remove them first.`);
+    delete found.map[found.key];
+    pruneGroups(data, name);
     return `Remove go/${name}`;
   });
   return {};
@@ -134,13 +187,42 @@ function checkLink(name, url, description = "") {
   name = name.trim().toLowerCase();
   url = url.trim();
   description = description.trim();
-  if (!/^[\w.-]+$/.test(name)) throw new Error("Names can use letters, numbers, dots, dashes and underscores.");
+  // A slash puts the link in a group: "ai-platform/slack" is listed at go/ai-platform.
+  if (!/^[\w.-]+(\/[\w.-]+)*$/.test(name)) {
+    throw new Error("Names can use letters, numbers, dots, dashes and underscores, with / to group them.");
+  }
   if (!/^https?:\/\//i.test(url)) throw new Error("The link must start with http:// or https://.");
   return { name, url, description };
 }
 
 const entry = (url, description) => (description ? { url, description } : url);
-const findName = (data, name) => Object.keys(data).find((key) => key.toLowerCase() === name);
+const isMap = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+const isGroup = (value) => isMap(value) && "links" in value;
+const findKey = (map, part) => Object.keys(map).find((key) => key.toLowerCase() === part);
+
+// Finds a name in the nested file: { map, key } holds it, or undefined if it isn't there.
+function locate(data, name) {
+  const parts = name.split("/");
+  let map = data;
+  for (let i = 0; i < parts.length; i++) {
+    const key = findKey(map, parts[i]);
+    if (key === undefined) return undefined;
+    if (i === parts.length - 1) return { map, key };
+    if (!isGroup(map[key])) return undefined;
+    map = map[key].links;
+  }
+}
+
+// After a removal, drops groups along the name that are left empty, unless they have a description.
+function pruneGroups(data, name) {
+  const parts = name.split("/");
+  for (let n = parts.length - 1; n > 0; n--) {
+    const found = locate(data, parts.slice(0, n).join("/"));
+    const group = found && found.map[found.key];
+    if (!isGroup(group) || Object.keys(group.links).length || group.description) return;
+    delete found.map[found.key];
+  }
+}
 
 // Commits a change to links.json straight to the configured branch, as the signed-in person.
 // `edit` changes the parsed file in place and returns the commit message, or null to change nothing.
@@ -185,29 +267,45 @@ async function changeLinks(edit) {
       throw e;
     }
     // Use the change right away; the next sync fetches the whole file again.
-    await api.storage.local.set({ links: parseLinks(JSON.stringify(data)), etag: null });
+    await api.storage.local.set({ ...parseLinks(JSON.stringify(data)), etag: null });
     sync();
     return;
   }
   throw new Error("The links file kept changing while saving. Try again.");
 }
 
-// Each entry is a URL, or { "url": ..., "description": ... }. Returns name -> { url, description }.
+// Each entry is a link: a URL, or { "url": ..., "description": ... }. Or it's a group of links:
+// { "description": ..., "links": { ... } }, where the description is optional and groups can nest.
+// Returns flat maps: links, name -> { url, description }, and groups, name -> { description },
+// with nested names joined by slashes, like "ai-platform/slack".
 function parseLinks(text) {
   const data = JSON.parse(text);
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new Error("links.json must be an object of name to URL");
-  }
+  if (!isMap(data)) throw new Error("links.json must be an object of name to URL");
   const links = {};
-  for (const [name, value] of Object.entries(data)) {
-    const { url, description = "" } = typeof value === "string" ? { url: value } : (value ?? {});
-    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
-      throw new Error(`"${name}" must point to an http(s) URL`);
+  const groups = {};
+  (function read(map, prefix) {
+    for (const [key, value] of Object.entries(map)) {
+      const shown = prefix + key;
+      const name = shown.toLowerCase();
+      if (!key || key.includes("/")) throw new Error(`"${shown}" can't contain a slash. Nest it in a group instead.`);
+      if (name in links || name in groups) throw new Error(`"${shown}" is in links.json twice`);
+      const { description = "" } = isMap(value) ? value : {};
+      if (typeof description !== "string") throw new Error(`"${shown}" has a description that isn't text`);
+      if (isGroup(value)) {
+        if ("url" in value) throw new Error(`"${shown}" has both a url and links. It can be a link or a group, not both.`);
+        if (!isMap(value.links)) throw new Error(`"${shown}" must list its links as an object of name to URL`);
+        groups[name] = { description };
+        read(value.links, `${shown}/`);
+        continue;
+      }
+      const url = typeof value === "string" ? value : value?.url;
+      if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
+        throw new Error(`"${shown}" must point to an http(s) URL`);
+      }
+      links[name] = { url, description };
     }
-    if (typeof description !== "string") throw new Error(`"${name}" has a description that isn't text`);
-    links[name.toLowerCase()] = { url, description };
-  }
-  return links;
+  })(data, "");
+  return { links, groups };
 }
 
 async function setStatus(change) {
@@ -218,17 +316,18 @@ async function setStatus(change) {
 }
 
 api.omnibox.onInputChanged.addListener(async (text, suggest) => {
-  const { links = {} } = await api.storage.local.get("links");
+  const { links = {}, groups = {} } = await api.storage.local.get(["links", "groups"]);
   const query = text.trim().toLowerCase();
   // Chrome reads the description as XML; Firefox shows it as plain text.
   const xml = (s) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const describe = (name) => {
-    const detail = links[name].description || links[name].url;
-    return IS_FIREFOX ? `${name}  ${detail}` : `${xml(name)} <dim>${xml(detail)}</dim>`;
-  };
+  const detail = (name) =>
+    links[name] ? links[name].description || links[name].url : groups[name].description || "Group of links";
+  const describe = (name) =>
+    IS_FIREFOX ? `${name}  ${detail(name)}` : `${xml(name)} <dim>${xml(detail(name))}</dim>`;
   suggest(
-    Object.keys(links)
+    [...Object.keys(groups), ...Object.keys(links)]
       .filter((name) => name.includes(query))
+      .sort()
       .slice(0, 8)
       .map((name) => ({ content: name, description: describe(name) })),
   );

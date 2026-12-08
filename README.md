@@ -48,6 +48,34 @@ Add, change, or remove links from the extension, or edit the file on GitHub. Nam
 - Firefox searches for `go/name` instead of opening it. The settings page asks, once, to let the extension catch those searches on Google, Bing and DuckDuckGo. If you'd rather not grant that, set `browser.fixup.domainwhitelist.go` to `true` in `about:config` instead; the settings page walks you through it.
 - Typing `go`, a space, then the name works in both, and suggests names as you type.
 
+## Groups
+
+A group gathers related links under one name. In `links.json`, a group has `links` instead of a `url`, an optional description, and can hold other groups:
+
+```json
+{
+  "ai-platform": {
+    "description": "Links for the AI platform team",
+    "links": {
+      "slack": "https://acme.slack.com/archives/C0123",
+      "docs": { "url": "https://docs.acme.dev/ai-platform", "description": "Platform docs" },
+      "infra": {
+        "links": {
+          "grafana": "https://grafana.acme.dev/d/ai",
+          "logs": "https://logs.acme.dev/ai"
+        }
+      }
+    }
+  }
+}
+```
+
+- `go/ai-platform` lists everything in the group as an indented tree, and `go/ai-platform/slack` opens the Slack link. `go/ai-platform/infra` lists just the infra links.
+- A name is either a link or a group, never both. Once `ai-platform` is a group, nobody can add a link called `ai-platform`, and a link can't have links inside it.
+- To add a link to a group, give it the full name, like `ai-platform/roadmap`. The group is made if it doesn't exist yet, and an empty group without a description goes away when its last link is deleted.
+- To describe a group, click the pencil next to it on the links page.
+- A group with one item and no description shows on one line, like `infra/grafana`.
+
 ## Variables
 
 Anything you type after the name is passed to the link. By default it goes on the end:

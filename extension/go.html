@@ -19,6 +19,7 @@
     <main class="page">
       <div class="page-head">
         <h1 id="heading"></h1>
+        <p id="subheading" class="muted" hidden></p>
       </div>
 
       <section id="setup" class="card" hidden>
@@ -31,13 +32,13 @@
       </section>
 
       <section id="add" class="card" hidden>
-        <h2>Add it now</h2>
+        <h2 id="add-title">Add it now</h2>
         <form id="add-form" class="add-form">
           <div>
             <label for="name">Name</label>
             <div class="input-group">
               <span class="prefix">go/</span>
-              <input id="name" required pattern="[\w.\-]+" autocomplete="off" />
+              <input id="name" required pattern="[\w.\-]+(/[\w.\-]+)*" autocomplete="off" />
             </div>
           </div>
           <div>
@@ -54,8 +55,21 @@
           </div>
         </form>
       </section>
+
+      <section id="group" hidden>
+        <h2 id="group-title" class="section-title" hidden></h2>
+        <div class="card flush">
+          <table id="group-links" class="links-table">
+            <thead>
+              <tr><th class="name">Name</th><th>Opens</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
     </main>
     <script src="guides.js"></script>
+    <script src="tree.js"></script>
     <script src="go.js"></script>
   </body>
 </html>

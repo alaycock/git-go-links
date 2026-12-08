@@ -132,6 +132,70 @@ run(async () => {
   await page.waitForTimeout(500);
   check("form blocks a bad name", !(await page.$eval("#link-name", (el) => el.validity.valid)) && puts.length === putCount);
 
+  // Grouped names: parts joined by single slashes.
+  const validity = await page.$eval("#link-name", (el) =>
+    ["ai-platform/slack", "a/b/c", "a//b", "/a", "a/"].map((v) => ((el.value = v), el.validity.valid)),
+  );
+  check("form accepts grouped names only", JSON.stringify(validity) === "[true,true,false,false,false]", JSON.stringify(validity));
+  const result = (fn) => sw.evaluate(fn).then(() => "ok", (e) => e.message);
+  const refused = await result(() => addLink("a//b", "https://example.test/x"));
+  check("background refuses an empty part", refused.includes("with / to group"), refused);
+
+  // Groups: nested in the file, made on demand, and reserved: a name is a link or a group, not both.
+  check("adds into a new group", (await result(() => addLink("AI-Platform/Slack", "https://example.test/slack"))) === "ok" && JSON.stringify(file["ai-platform"]) === '{"links":{"slack":"https://example.test/slack"}}', JSON.stringify(file["ai-platform"]));
+  check("adds into an existing group", (await result(() => addLink("ai-platform/infra/grafana", "https://example.test/grafana"))) === "ok" && file["ai-platform"].links.infra.links.grafana === "https://example.test/grafana", JSON.stringify(file["ai-platform"]));
+  const asLink = await result(() => addLink("ai-platform", "https://example.test/x"));
+  check("a group's name can't be a link", asLink.includes("is a group"), asLink);
+  const underLink = await result(() => addLink("gh/sub", "https://example.test/x"));
+  check("a link can't hold links", underLink.includes("is a link, so it can't hold"), underLink);
+  check("describes a group", (await result(() => describeGroup("ai-platform", "AI platform team"))) === "ok" && JSON.stringify(Object.keys(file["ai-platform"])) === '["description","links"]' && file["ai-platform"].description === "AI platform team", JSON.stringify(file["ai-platform"]));
+  const stored = await sw.evaluate(() => chrome.storage.local.get(["links", "groups"]));
+  check("stores nested names flat", stored.links["ai-platform/infra/grafana"]?.url === "https://example.test/grafana" && stored.groups["ai-platform"]?.description === "AI platform team" && stored.groups["ai-platform/infra"]?.description === "", JSON.stringify(stored.groups));
+  check("deleting the last link drops an undescribed group", (await result(() => removeLink("ai-platform/infra/grafana"))) === "ok" && !("infra" in file["ai-platform"].links), JSON.stringify(file["ai-platform"]));
+  const notEmpty = await result(() => removeGroup("ai-platform"));
+  check("a group with links can't be deleted", notEmpty.includes("still has links") && "ai-platform" in file, notEmpty);
+  await result(() => removeLink("ai-platform/slack"));
+  check("a described group stays when empty", JSON.stringify(file["ai-platform"]) === '{"description":"AI platform team","links":{}}', JSON.stringify(file["ai-platform"]));
+  check("an empty group can be deleted", (await result(() => removeGroup("ai-platform"))) === "ok" && !("ai-platform" in file), JSON.stringify(Object.keys(file)));
+  const badFiles = await sw.evaluate(() =>
+    ['{"a/b": "https://x.test"}', '{"a": {"url": "https://x.test", "links": {}}}', '{"a": "https://x.test", "A": "https://y.test"}'].map((text) => {
+      try {
+        parseLinks(text);
+        return "parsed";
+      } catch (e) {
+        return e.message;
+      }
+    }),
+  );
+  check("files with slashes, link-and-group or repeats are refused", badFiles[0].includes("slash") && badFiles[1].includes("not both") && badFiles[2].includes("twice"), JSON.stringify(badFiles));
+
+  // The links page shows groups as a tree, and a group's pencil edits only its description.
+  await result(() => addLink("ai-platform/slack", "https://example.test/slack"));
+  await result(() => addLink("ai-platform/docs", "https://example.test/docs"));
+  await result(() => describeGroup("ai-platform", "AI platform team"));
+  await page.goto("about:blank");
+  await page.goto(app + "#links");
+  await page.locator("#links tr.group", { hasText: "go/ai-platform/" }).waitFor();
+  const listed = await page.$$eval("#links tbody tr", (rows) => rows.map((r) => r.cells[0].textContent));
+  check("links page nests the group", listed.join(",").includes("go/ai-platform/,docs,slack"), listed.join(","));
+  await page.click('button[aria-label="Edit go/ai-platform"]');
+  check("group dialog edits just the description", (await page.isHidden("#url-field")) && (await page.inputValue("#link-description")) === "AI platform team" && (await page.isHidden("#delete-link")));
+  await page.fill("#link-description", "Everything for the AI platform team");
+  await page.click("#save-link");
+  await page.locator("#status", { hasText: "Saved go/ai-platform." }).waitFor();
+  check("group dialog saves the description", file["ai-platform"].description === "Everything for the AI platform team", JSON.stringify(file["ai-platform"]));
+  await page.fill("#search", "everything for");
+  const found = await page.$$eval("#links tbody tr", (rows) => rows.map((r) => r.cells[0].textContent));
+  check("search finds groups by description", JSON.stringify(found) === '["go/ai-platform/"]', JSON.stringify(found));
+  await page.click("#links tr.group a");
+  await page.locator("#heading", { hasText: "go/ai-platform" }).waitFor({ timeout: 5000 }).catch(() => {});
+  check("clicking a group on the links page opens its page", page.url().endsWith("go.html#ai-platform") && (await page.textContent("#heading")) === "go/ai-platform", page.url());
+  await sw.evaluate(async () => {
+    await removeLink("ai-platform/slack");
+    await removeLink("ai-platform/docs");
+    await removeGroup("ai-platform");
+  });
+
   // Edit: change the URL and description, keeping the name.
   await page.goto("about:blank");
   await page.goto(app + "#links");

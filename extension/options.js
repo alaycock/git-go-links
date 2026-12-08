@@ -20,7 +20,7 @@ render();
 window.addEventListener("focus", () => $("signed-in").hidden || loadRepos());
 window.addEventListener("hashchange", showView);
 api.storage.onChanged.addListener((changes) => {
-  if (changes.links || changes.config) renderLinks();
+  if (changes.links || changes.groups || changes.config) renderLinks();
   if (changes.status || changes.config) showStatus();
 });
 
@@ -69,10 +69,13 @@ $("allow").addEventListener("click", async () => {
 // Links
 
 let links = {};
+let groups = {};
 
 async function renderLinks() {
-  const { links: stored = {}, config } = await api.storage.local.get(["links", "config"]);
-  links = stored;
+  const stored = await api.storage.local.get(["links", "groups", "config"]);
+  const { config } = stored;
+  links = stored.links ?? {};
+  groups = stored.groups ?? {};
   const count = Object.keys(links).length;
   $("links-setup").hidden = !!config;
   $("links-panel").hidden = !config;
@@ -84,55 +87,44 @@ async function renderLinks() {
   filterLinks();
 }
 
+// Without a search, everything shows as a tree. A search lists the matching links and groups by full name.
 function filterLinks() {
   const query = $("search").value.trim().toLowerCase();
-  const names = Object.keys(links)
-    .sort()
-    .filter((name) => {
-      const { url, description } = links[name];
-      return !query || [name, url, description].some((text) => text.toLowerCase().includes(query));
-    });
+  const items = query
+    ? [...Object.keys(groups), ...Object.keys(links)]
+        .sort()
+        .map((name) =>
+          links[name]
+            ? { name, label: name, ...links[name] }
+            : { name, label: name, group: true, ...groups[name], count: countLinks(links, name) },
+        )
+        .filter((item) => [item.name, item.url ?? "", item.description].some((text) => text.toLowerCase().includes(query)))
+    : treeRows(links, groups);
 
-  $("links").tBodies[0].replaceChildren(...names.map(linkRow));
-  $("links").hidden = names.length === 0;
-  $("no-matches").hidden = names.length > 0;
+  $("links").tBodies[0].replaceChildren(...items.map(listRow));
+  $("links").hidden = items.length === 0;
+  $("no-matches").hidden = items.length > 0;
   $("no-matches").textContent = query
     ? `No links match "${$("search").value.trim()}".`
     : "No links yet. Click New link to add the first one.";
 }
 
-function linkRow(name) {
-  const { url, description } = links[name];
-  const row = document.createElement("tr");
-  const nameCell = row.insertCell();
-  nameCell.className = "name";
-  const open = document.createElement("a");
-  open.href = url;
-  open.target = "_blank";
-  open.textContent = `go/${name}`;
-  nameCell.append(open);
-
-  const target = row.insertCell();
-  if (description) {
-    const text = document.createElement("div");
-    text.className = "description";
-    text.textContent = description;
-    target.append(text);
-  }
-  const shown = document.createElement("div");
-  shown.className = "url";
-  shown.textContent = shown.title = url;
-  target.append(shown);
-
-  const actions = row.insertCell();
-  actions.className = "row-actions";
-  const edit = document.createElement("button");
-  edit.className = "ghost icon-button";
-  edit.innerHTML = EDIT_ICON;
-  edit.setAttribute("aria-label", `Edit go/${name}`);
-  edit.title = "Edit";
-  edit.addEventListener("click", () => openDialog({ name, url, description }));
-  actions.append(edit);
+// Top-level names show in full, like go/standup; names inside a group show relative to it.
+function listRow(item) {
+  const row = treeRow(item, {
+    label: item.depth ? item.label : `go/${item.label}`,
+    actions(cell) {
+      cell.className = "row-actions";
+      const edit = document.createElement("button");
+      edit.className = "ghost icon-button";
+      edit.innerHTML = EDIT_ICON;
+      edit.setAttribute("aria-label", `Edit go/${item.name}`);
+      edit.title = item.group ? "Edit description" : "Edit";
+      edit.addEventListener("click", () => openDialog(item));
+      cell.append(edit);
+    },
+  });
+  if (!item.group) row.querySelector("a").target = "_blank";
   return row;
 }
 
@@ -146,20 +138,28 @@ document.addEventListener("keydown", (event) => {
 });
 
 // The add and edit dialog. Editing keeps the name; to rename, add the new name and delete the old.
+// For a group, it edits only the description, and only an empty group can be deleted.
 let editing = null;
+let editingGroup = false;
 
-function openDialog({ name = "", url = "", description = "" } = {}) {
+function openDialog({ name = "", url = "", description = "", group = false, count = 0 } = {}) {
   editing = name || null;
+  editingGroup = group;
   $("dialog-title").textContent = editing ? `Edit go/${name}` : "New go link";
   $("link-name").value = name;
   $("link-name").readOnly = !!editing;
+  $("url-field").hidden = group;
+  $("link-url").required = !group;
   $("link-url").value = url;
   $("link-description").value = description;
-  $("delete-link").hidden = !editing;
+  $("link-description").placeholder = group
+    ? "What's in this group, like links for the AI platform team"
+    : "What it's for, so teammates can find it";
+  $("delete-link").hidden = !editing || (group && count > 0);
   $("delete-link").textContent = "Delete";
   dialogSay("");
   $("link-dialog").showModal();
-  (editing ? $("link-url") : $("link-name")).focus();
+  (group ? $("link-description") : editing ? $("link-url") : $("link-name")).focus();
 }
 
 function dialogSay(text, tone = "info") {
@@ -184,6 +184,9 @@ $("cancel").addEventListener("click", () => $("link-dialog").close());
 $("link-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const name = $("link-name").value.trim().toLowerCase();
+  if (editingGroup) {
+    return saveChange({ type: "describe", name, description: $("link-description").value }, `Saved go/${name}.`);
+  }
   saveChange(
     {
       type: editing ? "update" : "add",
@@ -201,7 +204,7 @@ $("delete-link").addEventListener("click", () => {
     $("delete-link").textContent = "Confirm delete";
     return;
   }
-  saveChange({ type: "remove", name: editing }, `Deleted go/${editing}.`);
+  saveChange({ type: editingGroup ? "removeGroup" : "remove", name: editing }, `Deleted go/${editing}.`);
 });
 
 $("firefox-allow").addEventListener("click", async () => {
@@ -253,7 +256,7 @@ $("sign-in").addEventListener("click", async () => {
 });
 
 $("sign-out").addEventListener("click", async () => {
-  await api.storage.local.remove(["auth", "config", "links", "etag", "status"]);
+  await api.storage.local.remove(["auth", "config", "links", "groups", "etag", "status"]);
   say("Signed out. To revoke access fully, remove Git Go Links from your GitHub settings under Applications.");
   render();
 });
@@ -351,7 +354,7 @@ $("use").addEventListener("click", async () => {
   try {
     await addStarterFiles(auth.token, repo, branch);
     // Drop the old repo's links and ETag so the new one is fetched in full.
-    await api.storage.local.set({ config: { repo, branch, path: "links.json" }, links: {}, etag: null });
+    await api.storage.local.set({ config: { repo, branch, path: "links.json" }, links: {}, groups: {}, etag: null });
     const status = await api.runtime.sendMessage({ type: "sync" });
     say(status.error ? "" : `Syncing ${repo}. Your links are ready.`, "success");
     loadRepos();
