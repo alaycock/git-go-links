@@ -8,9 +8,7 @@ const EDIT_ICON =
 
 $("create").href = "https://github.com/new?name=go-links&visibility=private&description=Links%20for%20Git%20Go%20Links";
 $("install").href = $("install-more").href = `https://github.com/apps/${GITHUB_APP.slug}/installations/new`;
-$("help").href = $("guide-golinks").href = GUIDE_LINKS.golinks.url;
-$("guide-install").href = GUIDE_LINKS.install.url;
-$("version").textContent = `Version ${api.runtime.getManifest().version}`;
+$("help").href = GUIDE_LINKS.golinks.url;
 
 render();
 // Pick up a repo created or granted on GitHub when you come back to this tab.
