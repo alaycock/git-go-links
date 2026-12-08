@@ -67,6 +67,10 @@ Every `{*}` gets the whole rest of what you typed, without the leading `/`. If y
 
 To run your own copy, [register a GitHub App](https://github.com/settings/apps/new) with device flow on, expiring user tokens off, Contents set to read and write, and webhooks off. Put its client ID and URL slug in `GITHUB_APP` in [`extension/github.js`](extension/github.js). To host your own guides, change `SITE` in [`extension/guides.js`](extension/guides.js).
 
+## Release
+
+Bump `version` in [`extension/manifest.json`](extension/manifest.json), then run `node scripts/package.mjs`. It writes a zip for the Chrome Web Store and one for Firefox Add-ons to `dist/`, each with only its browser's manifest keys. Upload them in each store's dashboard. [`store/`](store) holds the listing copy, screenshots and promo images.
+
 ## License
 
 [MIT](LICENSE)
