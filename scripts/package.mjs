@@ -2,8 +2,10 @@
 // Each gets a manifest with only its own browser's keys, so neither store warns about the other's.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+// fileURLToPath decodes %20 and friends, so paths with spaces work.
+const root = fileURLToPath(new URL("..", import.meta.url));
 const manifest = JSON.parse(readFileSync(`${root}extension/manifest.json`, "utf8"));
 rmSync(`${root}dist`, { recursive: true, force: true });
 
