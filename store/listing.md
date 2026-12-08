@@ -11,15 +11,17 @@ Copy for the Chrome Web Store and Firefox Add-ons forms. Build the packages with
 - **Privacy policy:** https://alaycock.github.io/git-go-links/privacy/
 - **License:** MIT
 
-**Description:** Chrome takes plain text, so it uses this one. Firefox takes Markdown and has its own version below.
+**Description:** Chrome takes plain text, so it uses this one. Firefox takes Markdown and has its own version below, with the same wording.
 
 ```text
-Short links for your team, kept in a GitHub repo you own. Type go/standup in the address bar to open your standup, go/roadmap for the roadmap, or any name your team picks. There's no server to run and nothing to pay for.
+Short links for your team, managed in a GitHub repo you own. Type go/standup in the address bar to open your standup, go/roadmap for the roadmap, or any name your team picks. There's no server to run and nothing to pay for.
+
+What you can do:
 
 • Open any link with go/name, or type "go", a space, and part of a name to search your links as you type.
-• Add, edit and delete links right from the extension. Each change is committed to your repo as you, so you get a full history for free.
+• Add, edit and delete links right from the extension. Each change is committed to your repo as you.
 • Group related links: go/ai-platform lists everything the AI platform team saved, and go/ai-platform/slack opens their Slack channel.
-• Pass extra words through to a link: go/pr/123 can open pull request 123.
+• Use variables to pass extra words through to a link: go/pr/123 can open pull request 123.
 • Give links and groups descriptions so teammates can find them. Everyone's browser picks up changes within a minute.
 
 Getting started: sign in with GitHub, choose the repo for your links (or create a new one), then type go/golinks for a short guide.
@@ -68,22 +70,18 @@ Upload `dist/git-go-links-firefox-<version>.zip`, and choose **On this site** so
 - **Data collection:** declared in the manifest as authentication information.
 - **Optional permissions:** `www.google.com`, `www.bing.com` and `duckduckgo.com`, requested from the settings page to catch searches for go/ names. The Chrome package doesn't include them.
 
-**Description** (Markdown; the first paragraph is the first 250 characters the form asks to make count):
+**Description** (Markdown, as submitted; the first paragraph is the first 250 characters the form asks to make count):
 
 ```markdown
-Short links for your team, kept in a GitHub repo you own. Type go/standup in the address bar to open your standup, go/roadmap for the roadmap, or any name your team picks. There's no server to run and nothing to pay for.
+Short links for your team, managed in a GitHub repo you own. Type go/standup in the address bar to open your standup, go/roadmap for the roadmap, or any name your team picks. There's no server to run and nothing to pay for.
 
 **What you can do**
 
 - Open any link with go/name, or type "go", a space, and part of a name to search your links as you type.
-- Add, edit and delete links right from the extension. Each change is committed to your repo as you, so you get a full history for free.
+- Add, edit and delete links right from the extension. Each change is committed to your repo as you.
 - Group related links: go/ai-platform lists everything the AI platform team saved, and go/ai-platform/slack opens their Slack channel.
-- Pass extra words through to a link: go/pr/123 can open pull request 123.
+- Use variables to pass extra words through to a link: go/pr/123 can open pull request 123.
 - Give links and groups descriptions so teammates can find them. Everyone's browser picks up changes within a minute.
-
-**Firefox setup**
-
-Firefox searches for go/ addresses instead of opening them. When you install the extension, its settings page asks once for access to Google, Bing and DuckDuckGo, which it uses only to send searches for go/ names to your link. If you'd rather not grant that, the settings page shows how to change a Firefox setting instead.
 
 **Getting started**
 
