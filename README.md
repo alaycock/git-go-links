@@ -1,6 +1,6 @@
 # Go links
 
-Type `go/name` in Chrome to open a shared link. Your team keeps its links in a `links.json` file in a private GitHub repo, and this extension syncs them. There's no server to run.
+Type `go/name` in Chrome or Firefox to open a shared link. Your team keeps its links in a `links.json` file in a private GitHub repo, and this extension syncs them. There's no server to run.
 
 ## Set up a links repo
 
@@ -18,11 +18,13 @@ To add or change a link, edit the file on GitHub. Names ignore case. Everyone's 
 ## Install
 
 1. Clone this repo.
-2. In Chrome, open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick the `extension` folder.
+2. Load the `extension` folder:
+   - **Chrome:** open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick the folder. To update, pull and click the reload button on the extension's card.
+   - **Firefox 140 or later:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `extension/manifest.json`. Firefox removes it when it restarts. To keep it installed, have Mozilla sign it as an [unlisted add-on](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/), which is free, then install the signed `.xpi` file.
 3. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with access to only your links repo and **Contents: Read-only**. If the repo belongs to an organization, the organization may need to approve the token.
-4. In the extension's options, enter the links repo as `owner/name` and the token, then click **Save and sync**.
+4. In the extension's options, enter the links repo as `owner/name` and the token, then click **Save and sync**. If the browser asks, allow access to `go/` addresses and GitHub.
 
-The token stays in your browser and is sent only to api.github.com. To update the extension, pull and click the reload button on its card in `chrome://extensions`.
+The token stays in your browser and is sent only to api.github.com.
 
 ## Use
 

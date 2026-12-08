@@ -1,3 +1,5 @@
+// Firefox has promise-based APIs on `browser`; Chrome has them on `chrome`.
+const api = globalThis.browser ?? chrome;
 // The redirect rule puts everything after "go/" in the hash, e.g. "docs/setup?x=1".
 const requested = decodeURIComponent(location.hash.slice(1));
 const [, name, suffix] = requested.match(/^([^/?#]*)(.*)$/);
@@ -10,7 +12,7 @@ async function open() {
   let target = await lookup();
   if (!target) {
     // A link added in the last minute may not have synced yet.
-    await chrome.runtime.sendMessage({ type: "sync" });
+    await api.runtime.sendMessage({ type: "sync" });
     target = await lookup();
   }
   if (target) location.replace(target);
@@ -18,7 +20,7 @@ async function open() {
 }
 
 async function lookup() {
-  const { links = {} } = await chrome.storage.local.get("links");
+  const { links = {} } = await api.storage.local.get("links");
   const url = links[name.toLowerCase()];
   return url && withSuffix(url, suffix);
 }
@@ -33,7 +35,7 @@ function withSuffix(url, suffix) {
 }
 
 async function showIndex(heading) {
-  const { links = {}, config, status = {} } = await chrome.storage.local.get(["links", "config", "status"]);
+  const { links = {}, config, status = {} } = await api.storage.local.get(["links", "config", "status"]);
   document.getElementById("heading").textContent = heading;
   document.getElementById("message").textContent = status.error
     ? `Sync problem: ${status.error}`
