@@ -27,9 +27,27 @@ The token stays in your browser and is sent only to api.github.com. To update th
 ## Use
 
 - `go/name` opens the link.
-- `go/name/more/path` adds `/more/path` to the link, and `go/name?q=x` adds the query.
 - `go/` lists every link.
 - If Chrome searches `go/name` instead of opening it, type `go`, a space, then the name. This also suggests names as you type.
+
+## Variables
+
+Anything you type after the name is passed to the link. By default it goes on the end:
+
+| Link | You type | Opens |
+|---|---|---|
+| `"main": "https://github.com/acme/app/blob/main"` | `go/main/src/app.ts` | `https://github.com/acme/app/blob/main/src/app.ts` |
+| `"pr": "https://github.com/acme/app/pull"` | `go/pr/123` | `https://github.com/acme/app/pull/123` |
+| `"search": "https://github.com/search?type=code"` | `go/search?q=TODO` | `https://github.com/search?type=code&q=TODO` |
+
+To put it somewhere else, mark the spot with `{*}`:
+
+| Link | You type | Opens |
+|---|---|---|
+| `"team": "https://github.com/orgs/acme/teams/{*}/members"` | `go/team/design` | `https://github.com/orgs/acme/teams/design/members` |
+| `"user": "https://github.com/{*}?tab=repositories"` | `go/user/alaycock` | `https://github.com/alaycock?tab=repositories` |
+
+Every `{*}` gets the whole rest of what you typed, without the leading `/`. If you type nothing after the name, `{*}` is left empty.
 
 ## License
 

@@ -23,8 +23,10 @@ async function lookup() {
   return url && withSuffix(url, suffix);
 }
 
-// go/docs/setup opens <docs URL>/setup, and go/docs?q=x adds q=x to its query.
+// A {*} in the link takes whatever follows the name. Without one, go/docs/setup opens
+// <docs URL>/setup, and go/docs?q=x adds q=x to its query.
 function withSuffix(url, suffix) {
+  if (url.includes("{*}")) return url.replaceAll("{*}", suffix.replace(/^\//, ""));
   if (!suffix || suffix === "/") return url;
   if (suffix.startsWith("?")) return url + (url.includes("?") ? "&" : "?") + suffix.slice(1);
   return url.replace(/\/$/, "") + suffix;
