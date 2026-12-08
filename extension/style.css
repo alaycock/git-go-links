@@ -489,6 +489,12 @@ body.app {
   background: var(--surface);
   border-right: 1px solid var(--border);
 }
+/* Firefox: the one-time setup is the whole page until it's done. */
+.setup-first .side-nav,
+.setup-first .sync,
+.setup-first #view-settings > :not(#firefox-setup) {
+  display: none;
+}
 .sidebar .brand {
   padding: 0 8px;
 }

@@ -3,6 +3,9 @@ const api = globalThis.browser ?? chrome;
 const $ = (id) => document.getElementById(id);
 // Firefox lets people withhold or revoke these, and redirects, sign-in and sync need all of them.
 const origins = api.runtime.getManifest().host_permissions;
+// Firefox doesn't learn that go is a host from visits, so it needs a one-time setting before anything else.
+const IS_FIREFOX = location.protocol === "moz-extension:";
+const FIREFOX_PREF = "browser.fixup.domainwhitelist.go";
 const EDIT_ICON =
   '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
 
@@ -11,7 +14,6 @@ $("install").href = $("install-more").href = `https://github.com/apps/${GITHUB_A
 $("help").href = GUIDE_LINKS.golinks.url;
 
 render();
-showFirefoxSetup();
 // Pick up a repo created or granted on GitHub when you come back to this tab.
 window.addEventListener("focus", () => $("signed-in").hidden || loadRepos());
 window.addEventListener("hashchange", showView);
@@ -46,8 +48,11 @@ async function render() {
 
 // Shows #links or #settings; before a repo is chosen, settings is the only useful view.
 async function showView() {
-  const { config } = await api.storage.local.get("config");
-  const view = location.hash.slice(1) || (config ? "links" : "settings");
+  const { config, firefoxSetupDone } = await api.storage.local.get(["config", "firefoxSetupDone"]);
+  const setupFirst = IS_FIREFOX && !firefoxSetupDone;
+  document.body.classList.toggle("setup-first", setupFirst);
+  $("firefox-setup").hidden = !setupFirst;
+  const view = setupFirst ? "settings" : location.hash.slice(1) || (config ? "links" : "settings");
   for (const name of ["links", "settings"]) $(`view-${name}`).hidden = name !== view;
   for (const a of document.querySelectorAll(".side-nav [data-view]")) {
     a.toggleAttribute("aria-current", a.dataset.view === view);
@@ -196,15 +201,6 @@ $("delete-link").addEventListener("click", () => {
   saveChange({ type: "remove", name: editing }, `Deleted go/${editing}.`);
 });
 
-// Firefox doesn't learn that go is a host from visits, so it needs this one-time setting.
-const IS_FIREFOX = location.protocol === "moz-extension:";
-const FIREFOX_PREF = "browser.fixup.domainwhitelist.go";
-
-async function showFirefoxSetup() {
-  const { firefoxSetupDone } = await api.storage.local.get("firefoxSetupDone");
-  $("firefox-setup").hidden = $("firefox-banner").hidden = !IS_FIREFOX || !!firefoxSetupDone;
-}
-
 $("copy-pref").addEventListener("click", async () => {
   await navigator.clipboard.writeText(FIREFOX_PREF);
   $("copy-pref").textContent = "Copied";
@@ -213,7 +209,7 @@ $("copy-pref").addEventListener("click", async () => {
 $("firefox-done").addEventListener("click", async () => {
   await api.storage.local.set({ firefoxSetupDone: true });
   say("Done. Try typing go/golinks in the address bar.", "success");
-  showFirefoxSetup();
+  showView();
 });
 
 // Settings

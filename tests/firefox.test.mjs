@@ -89,11 +89,13 @@ try {
     for (let i = 0; i < 60 && !done(t); i++) (await sleep(250)), (t = await text(id));
     return t;
   };
-  check("settings open signed out", await evaluate(`!document.getElementById("signed-out").hidden`), "");
-  check("settings show the one-time Firefox setup", await evaluate(`!document.getElementById("firefox-setup").hidden`));
+  const visible = (id) => evaluate(`!!document.getElementById("${id}").offsetParent`);
+  check("Firefox setup comes first", await visible("firefox-setup"));
+  check("sign-in waits for the Firefox setup", !(await visible("sign-in")) && !(await visible("links")));
   await evaluate(`document.getElementById("firefox-done").click()`);
   await sleep(300);
-  check("done hides the Firefox setup", await evaluate(`document.getElementById("firefox-setup").hidden && document.getElementById("firefox-banner").hidden`));
+  check("done hides the Firefox setup", !(await visible("firefox-setup")));
+  check("then settings open signed out", await visible("sign-in"));
 
   // Real click (sign-in asks for permissions, which needs a user gesture), against real github.com.
   const { nodes } = await cmd("browsingContext.locateNodes", { context, locator: { type: "css", value: "#sign-in" } });

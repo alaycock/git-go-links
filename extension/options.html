@@ -50,10 +50,6 @@
           </div>
         </header>
 
-        <p id="firefox-banner" class="notice" hidden>
-          Firefox needs a one-time setting before it opens go/ links from the address bar.
-          <a href="#settings">Set it up</a>
-        </p>
 
         <div id="links-setup" class="card empty" hidden>
           <h2>Connect a repo to see your links</h2>
@@ -151,7 +147,7 @@
         <section id="firefox-setup" class="card" hidden>
           <div class="card-head">
             <h2>Let Firefox open go/ links</h2>
-            <p class="muted">Firefox searches for go/name unless it knows go is an address. Tell it once.</p>
+            <p class="muted">Go links won't work until it's set up.</p>
           </div>
           <ol class="steps">
             <li>Open a new tab, type <code>about:config</code> and press Enter. Click <strong>Accept the Risk and Continue</strong>.</li>
@@ -164,7 +160,6 @@
           <div class="actions">
             <button id="firefox-done" class="primary">I've done this</button>
           </div>
-          <p class="hint">Until then, type <code>go</code>, a space, then the name.</p>
         </section>
       </section>
     </main>
