@@ -17,7 +17,7 @@ The extension opens its settings when you install it.
 
 1. Click **Sign in with GitHub** and enter the code it shows on GitHub.
 2. Pick the repo for your links. To start a new one, use the settings page's links to create a private repo and give the Git Go Links app access to it. To join your team's, ask whoever owns the repo to give the app access to it.
-3. Click **Use this repo**. If the repo has no `links.json`, the extension adds one with `go/install`, `go/golinks` and `go/links`, plus a short README if there isn't one.
+3. Click **Use this repo**. If the repo is new and has no `links.json`, the extension adds one with `go/install`, `go/golinks` and `go/links`, plus a short README if there isn't one. It won't add one to a repo that already holds other files, so you can't set up the wrong repo by mistake.
 
 Teammates need write access to the repo to add or change links. The extension commits straight to the default branch, so saving fails if that branch requires pull requests; the error says so.
 

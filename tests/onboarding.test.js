@@ -11,6 +11,8 @@ run(async () => {
   const repos = {
     "alaycock/golinks-data": { branch: "main", files: {} },
     "alaycock/other": { branch: "trunk", files: { "links.json": { text: '{"wiki":"https://example.test/wiki"}', sha: "o1" } } },
+    "alaycock/app": { branch: "main", files: { "README.md": { text: "# App", sha: "a1" }, "package.json": { text: "{}", sha: "a2" } } },
+    "alaycock/fresh": { branch: "main", files: { "README.md": { text: "# Fresh", sha: "f1" }, LICENSE: { text: "MIT", sha: "f2" } } },
   };
   const puts = [];
   let n = 0;
@@ -46,6 +48,8 @@ run(async () => {
       const r = repos[m[1]];
       return Object.keys(r.files).length && m[2] === r.branch ? route.fulfill({ json: { name: r.branch } }) : route.fulfill({ status: 404, json: { message: "Branch not found" } });
     }
+    m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/?$/);
+    if (m) return route.fulfill({ json: Object.keys(repos[m[1]].files).map((name) => ({ name, type: "file" })) });
     m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/);
     if (m) {
       const r = repos[m[1]];
@@ -112,7 +116,7 @@ run(async () => {
   installations = [{ id: 1 }];
   await page.click("#refresh");
   await page.locator("#repo option", { hasText: "alaycock/golinks-data" }).waitFor({ state: "attached" });
-  check("repos appear after refresh", (await page.locator("#repo option").count()) === 2);
+  check("repos appear after refresh", (await page.locator("#repo option").count()) === 4);
 
   await page.selectOption("#repo", "alaycock/golinks-data");
   await page.click("#use");
@@ -158,6 +162,21 @@ run(async () => {
   await go.goto("http://go/wiki").catch(() => {});
   await go.waitForURL("https://example.test/wiki", { timeout: 5000 }).catch(() => {});
   check("old repo's links dropped, new ones work", go.url() === "https://example.test/wiki", go.url());
+
+  // A repo already in use, with no links.json, is left alone.
+  const beforeApp = puts.length;
+  await page.selectOption("#repo", "alaycock/app");
+  await page.click("#use");
+  await page.locator("#status", { hasText: "won't add one" }).waitFor({ timeout: 10000 });
+  const kept = await sw.evaluate(() => chrome.storage.local.get("config"));
+  check("repo in use isn't written to", puts.length === beforeApp && kept.config.repo === "alaycock/other", `${puts.length - beforeApp} writes, ${kept.config.repo}`);
+
+  // A new repo with only a README and license still gets links.json, and keeps its README.
+  await page.selectOption("#repo", "alaycock/fresh");
+  await page.click("#use");
+  await page.locator("#status", { hasText: "Syncing alaycock/fresh" }).waitFor({ timeout: 10000 });
+  const added = puts.slice(beforeApp).map((p) => `${p.repo}:${p.path}`).join(",");
+  check("near-empty repo gets links.json only", added === "alaycock/fresh:links.json", added);
 
   // A revoked sign-in says so.
   tokenValid = false;

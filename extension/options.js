@@ -365,7 +365,10 @@ $("use").addEventListener("click", async () => {
   }
 });
 
-// Sets up a repo that has no links.json: adds one with starter links, plus a README if it has none.
+// What GitHub's new-repo form can add. A repo with anything else is in use, so we won't write to it.
+const STARTER_SAFE = /^(readme|license|licence|copying)(\.[\w.-]+)?$|^\.git(ignore|attributes)$/i;
+
+// Sets up a near-empty repo with no links.json: adds one with starter links, plus a README if it has none.
 async function addStarterFiles(token, repo, branch) {
   const found = (path) =>
     githubFetch(token, path).then(
@@ -380,6 +383,15 @@ async function addStarterFiles(token, repo, branch) {
     putFile(token, repo, { path, text, branch: hasBranch ? branch : undefined, message: `Add ${path}` });
 
   if (await exists("links.json")) return;
+  if (hasBranch) {
+    const root = await github(token, `/repos/${repo}/contents/?ref=${encodeURIComponent(branch)}`);
+    if (root.some((item) => item.type !== "file" || !STARTER_SAFE.test(item.name))) {
+      throw new Error(
+        `${repo} has no links.json, and it already holds other files, so Git Go Links won't add one. ` +
+          "Pick the repo that holds your links, or use a new, empty repo.",
+      );
+    }
+  }
   const starter = {
     ...GUIDE_LINKS,
     links: { url: `https://github.com/${repo}/blob/${branch}/links.json`, description: "Add, change or remove go links" },
