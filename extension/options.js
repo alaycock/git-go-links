@@ -3,44 +3,214 @@ const api = globalThis.browser ?? chrome;
 const $ = (id) => document.getElementById(id);
 // Firefox lets people withhold or revoke these, and redirects, sign-in and sync need all of them.
 const origins = api.runtime.getManifest().host_permissions;
+const EDIT_ICON =
+  '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
 
 $("create").href = "https://github.com/new?name=go-links&visibility=private&description=Links%20for%20Git%20Go%20Links";
 $("install").href = $("install-more").href = `https://github.com/apps/${GITHUB_APP.slug}/installations/new`;
+$("help").href = $("guide-golinks").href = GUIDE_LINKS.golinks.url;
+$("guide-install").href = GUIDE_LINKS.install.url;
+$("version").textContent = `Version ${api.runtime.getManifest().version}`;
 
 render();
 // Pick up a repo created or granted on GitHub when you come back to this tab.
 window.addEventListener("focus", () => $("signed-in").hidden || loadRepos());
-for (const id of ["refresh", "refresh-more"]) {
-  $(id).addEventListener("click", async (event) => {
-    event.preventDefault();
-    say("Checking GitHub…");
-    const count = await loadRepos();
-    if (count !== undefined) say(count ? "" : "Still no repos. Choose one on GitHub, then refresh.");
-  });
-}
+window.addEventListener("hashchange", showView);
+api.storage.onChanged.addListener((changes) => {
+  if (changes.links || changes.config) renderLinks();
+  if (changes.status || changes.config) showStatus();
+});
 
 async function render() {
-  const { auth, status } = await api.storage.local.get(["auth", "status"]);
+  const { auth, config } = await api.storage.local.get(["auth", "config"]);
   $("signed-out").hidden = !!auth;
   $("signed-in").hidden = !auth;
   if (auth) {
     $("login").textContent = auth.login;
+    $("avatar").src = `https://github.com/${encodeURIComponent(auth.login)}.png?size=80`;
     loadRepos();
   }
+  showView();
+  renderLinks();
+  showStatus();
   if (!(await api.permissions.contains({ origins }))) {
-    $("allow").hidden = false;
-    return say("Git Go Links needs access to go/ addresses and GitHub.");
+    $("allow-row").hidden = false;
+    return say("Git Go Links needs access to go/ addresses and GitHub.", "error");
   }
-  showStatus(status);
+  // The toolbar button opens this page with the current tab's address, ready to add.
+  const url = new URLSearchParams(location.search).get("url");
+  if (url && config) {
+    history.replaceState(null, "", location.pathname + "#links");
+    openDialog({ url });
+  }
+}
+
+// Shows #links or #settings; before a repo is chosen, settings is the only useful view.
+async function showView() {
+  const { config } = await api.storage.local.get("config");
+  const view = location.hash.slice(1) || (config ? "links" : "settings");
+  for (const name of ["links", "settings"]) $(`view-${name}`).hidden = name !== view;
+  for (const a of document.querySelectorAll(".side-nav [data-view]")) {
+    a.toggleAttribute("aria-current", a.dataset.view === view);
+  }
 }
 
 $("allow").addEventListener("click", async () => {
   if (await api.permissions.request({ origins })) location.reload();
 });
 
+// Links
+
+let links = {};
+
+async function renderLinks() {
+  const { links: stored = {}, config } = await api.storage.local.get(["links", "config"]);
+  links = stored;
+  const count = Object.keys(links).length;
+  $("links-setup").hidden = !!config;
+  $("links-panel").hidden = !config;
+  $("links-actions").hidden = !config;
+  $("links-summary").textContent = config
+    ? `${count} ${count === 1 ? "link" : "links"} in ${config.repo}`
+    : "Type go/name in your address bar to open one.";
+  if (config) $("edit-file").href = `https://github.com/${config.repo}/edit/${config.branch}/${config.path}`;
+  filterLinks();
+}
+
+function filterLinks() {
+  const query = $("search").value.trim().toLowerCase();
+  const names = Object.keys(links)
+    .sort()
+    .filter((name) => {
+      const { url, description } = links[name];
+      return !query || [name, url, description].some((text) => text.toLowerCase().includes(query));
+    });
+
+  $("links").tBodies[0].replaceChildren(...names.map(linkRow));
+  $("links").hidden = names.length === 0;
+  $("no-matches").hidden = names.length > 0;
+  $("no-matches").textContent = query
+    ? `No links match "${$("search").value.trim()}".`
+    : "No links yet. Click New link to add the first one.";
+}
+
+function linkRow(name) {
+  const { url, description } = links[name];
+  const row = document.createElement("tr");
+  const nameCell = row.insertCell();
+  nameCell.className = "name";
+  const open = document.createElement("a");
+  open.href = url;
+  open.target = "_blank";
+  open.textContent = `go/${name}`;
+  nameCell.append(open);
+
+  const target = row.insertCell();
+  if (description) {
+    const text = document.createElement("div");
+    text.className = "description";
+    text.textContent = description;
+    target.append(text);
+  }
+  const shown = document.createElement("div");
+  shown.className = "url";
+  shown.textContent = shown.title = url;
+  target.append(shown);
+
+  const actions = row.insertCell();
+  actions.className = "row-actions";
+  const edit = document.createElement("button");
+  edit.className = "ghost icon-button";
+  edit.innerHTML = EDIT_ICON;
+  edit.setAttribute("aria-label", `Edit go/${name}`);
+  edit.title = "Edit";
+  edit.addEventListener("click", () => openDialog({ name, url, description }));
+  actions.append(edit);
+  return row;
+}
+
+$("search").addEventListener("input", filterLinks);
+document.addEventListener("keydown", (event) => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
+  if (event.key === "/" && !typing && !$("view-links").hidden && !$("link-dialog").open) {
+    event.preventDefault();
+    $("search").focus();
+  }
+});
+
+// The add and edit dialog. Editing keeps the name; to rename, add the new name and delete the old.
+let editing = null;
+
+function openDialog({ name = "", url = "", description = "" } = {}) {
+  editing = name || null;
+  $("dialog-title").textContent = editing ? `Edit go/${name}` : "New go link";
+  $("link-name").value = name;
+  $("link-name").readOnly = !!editing;
+  $("link-url").value = url;
+  $("link-description").value = description;
+  $("delete-link").hidden = !editing;
+  $("delete-link").textContent = "Delete";
+  dialogSay("");
+  $("link-dialog").showModal();
+  (editing ? $("link-url") : $("link-name")).focus();
+}
+
+function dialogSay(text, tone = "info") {
+  $("dialog-status").textContent = text;
+  $("dialog-status").dataset.tone = tone;
+}
+
+async function saveChange(message, done) {
+  const buttons = $("link-form").querySelectorAll("button");
+  for (const b of buttons) b.disabled = true;
+  dialogSay("Saving to GitHub…");
+  const result = await api.runtime.sendMessage(message);
+  for (const b of buttons) b.disabled = false;
+  if (result.error) return dialogSay(result.error, "error");
+  $("link-dialog").close();
+  say(done, "success");
+}
+
+$("new-link").addEventListener("click", () => openDialog());
+$("cancel").addEventListener("click", () => $("link-dialog").close());
+
+$("link-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("link-name").value.trim().toLowerCase();
+  saveChange(
+    {
+      type: editing ? "update" : "add",
+      name,
+      url: $("link-url").value,
+      description: $("link-description").value,
+    },
+    editing ? `Saved go/${name}.` : `Added go/${name}.`,
+  );
+});
+
+// Asks once more before deleting, in the button itself.
+$("delete-link").addEventListener("click", () => {
+  if ($("delete-link").textContent !== "Confirm delete") {
+    $("delete-link").textContent = "Confirm delete";
+    return;
+  }
+  saveChange({ type: "remove", name: editing }, `Deleted go/${editing}.`);
+});
+
+// Settings
+
+for (const id of ["refresh", "refresh-more"]) {
+  $(id).addEventListener("click", async (event) => {
+    event.preventDefault();
+    say("Checking GitHub…");
+    const count = await loadRepos();
+    if (count !== undefined) say(count ? "" : "Still no repos. Choose one on GitHub, then refresh.", "error");
+  });
+}
+
 $("sign-in").addEventListener("click", async () => {
   // Must run before any await, or Firefox refuses to show the prompt.
-  if (!(await api.permissions.request({ origins }))) return say("Git Go Links can't work without that access.");
+  if (!(await api.permissions.request({ origins }))) return say("Git Go Links can't work without that access.", "error");
   $("sign-in").disabled = true;
   try {
     const token = await deviceFlow();
@@ -49,15 +219,14 @@ $("sign-in").addEventListener("click", async () => {
     say("");
     render();
   } catch (e) {
-    say(e.message);
+    say(e.message, "error");
   } finally {
     $("sign-in").disabled = false;
     $("device").hidden = true;
   }
 });
 
-$("sign-out").addEventListener("click", async (event) => {
-  event.preventDefault();
+$("sign-out").addEventListener("click", async () => {
   await api.storage.local.remove(["auth", "config", "links", "etag", "status"]);
   say("Signed out. To revoke access fully, remove Git Go Links from your GitHub settings under Applications.");
   render();
@@ -124,11 +293,16 @@ async function listRepos() {
       ...repos.map((r) => new Option(r.full_name, r.full_name, false, r.full_name === keep)),
     );
     for (const [i, r] of repos.entries()) select.options[i].dataset.branch = r.default_branch;
+    $("current").textContent = config
+      ? `Syncing ${config.repo} (${config.branch} branch).`
+      : repos.length
+        ? "Pick a repo to start syncing your go links."
+        : "Choose the repo for your go links. GitHub asks you to give the Git Go Links app access to it.";
     $("no-repos").hidden = repos.length > 0;
     $("has-repos").hidden = repos.length === 0;
     return repos.length;
   } catch (e) {
-    say(e.message);
+    say(e.message, "error");
   }
 }
 
@@ -143,15 +317,17 @@ $("use").addEventListener("click", async () => {
     await addStarterFiles(auth.token, repo, branch);
     // Drop the old repo's links and ETag so the new one is fetched in full.
     await api.storage.local.set({ config: { repo, branch, path: "links.json" }, links: {}, etag: null });
-    showStatus(await api.runtime.sendMessage({ type: "sync" }));
+    const status = await api.runtime.sendMessage({ type: "sync" });
+    say(status.error ? "" : `Syncing ${repo}. Your links are ready.`, "success");
+    loadRepos();
   } catch (e) {
-    say(e.message);
+    say(e.message, "error");
   } finally {
     $("use").disabled = false;
   }
 });
 
-// Sets up a repo that has no links.json: adds one with a starter link, plus a README if it has none.
+// Sets up a repo that has no links.json: adds one with starter links, plus a README if it has none.
 async function addStarterFiles(token, repo, branch) {
   const found = (path) =>
     githubFetch(token, path).then(
@@ -166,27 +342,54 @@ async function addStarterFiles(token, repo, branch) {
     putFile(token, repo, { path, text, branch: hasBranch ? branch : undefined, message: `Add ${path}` });
 
   if (await exists("links.json")) return;
-  const fileUrl = `https://github.com/${repo}/blob/${branch}/links.json`;
-  await add("links.json", `${JSON.stringify({ links: fileUrl }, null, 2)}\n`);
+  const starter = {
+    ...GUIDE_LINKS,
+    links: { url: `https://github.com/${repo}/blob/${branch}/links.json`, description: "Add, change or remove go links" },
+  };
+  await add("links.json", `${JSON.stringify(starter, null, 2)}\n`);
   if (await exists("README.md")) return;
   await add(
     "README.md",
     "# Git Go Links\n\n" +
       "This repo holds go links for the [Git Go Links extension](https://github.com/alaycock/git-go-links). " +
-      "Each entry in `links.json` maps a name to a URL, so `go/name` opens it.\n\n" +
+      "Each entry in `links.json` maps a name to a URL, or to a URL and description, so `go/name` opens it.\n\n" +
       "Add links from the extension, or edit `links.json` here.\n",
   );
 }
 
-function say(text) {
+// Status
+
+// Whether the notice shows a sync error, which clears once a sync works again.
+let syncError = false;
+
+function say(text, tone = "info") {
+  syncError = false;
   $("status").textContent = text;
+  $("status").dataset.tone = tone;
 }
 
-async function showStatus(status) {
-  const { links = {} } = await api.storage.local.get("links");
-  if (!status) return say("");
-  say(
-    status.error ||
-      `Synced ${Object.keys(links).length} links at ${new Date(status.syncedAt).toLocaleTimeString()}.`,
-  );
+$("sync-now").addEventListener("click", async () => {
+  $("sync-now").disabled = true;
+  $("sync-text").textContent = "Syncing…";
+  await api.runtime.sendMessage({ type: "sync" });
+  $("sync-now").disabled = false;
+  showStatus();
+});
+
+async function showStatus() {
+  const { status = {}, config } = await api.storage.local.get(["status", "config"]);
+  $("sync-now").hidden = !config;
+  // Until a repo is chosen, the settings view already says what to do.
+  const tone = !config ? "off" : status.error ? "error" : status.syncedAt ? "ok" : "off";
+  $("sync-state").dataset.tone = tone;
+  $("sync-text").textContent = {
+    off: config ? "Not synced yet" : "Not set up",
+    error: "Sync problem",
+    ok: `Synced ${new Date(status.syncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`,
+  }[tone];
+  $("sync-state").title = status.error ?? "";
+  if (config && status.error) {
+    say(status.error, "error");
+    syncError = true;
+  } else if (syncError) say("");
 }

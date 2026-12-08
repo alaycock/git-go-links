@@ -1,5 +1,6 @@
 // Firefox has promise-based APIs on `browser`; Chrome has them on `chrome`.
 const api = globalThis.browser ?? chrome;
+const $ = (id) => document.getElementById(id);
 // The redirect rule puts everything after "go/" in the hash, e.g. "docs/setup?x=1".
 const requested = decodeURIComponent(location.hash.slice(1));
 const [, name, suffix] = requested.match(/^([^/?#]*)(.*)$/);
@@ -7,7 +8,7 @@ const [, name, suffix] = requested.match(/^([^/?#]*)(.*)$/);
 open();
 
 async function open() {
-  if (!name) return showIndex("All go links");
+  if (!name) return location.replace("options.html");
 
   let target = await lookup();
   if (!target) {
@@ -15,34 +16,44 @@ async function open() {
     await api.runtime.sendMessage({ type: "sync" });
     target = await lookup();
   }
-  if (target) location.replace(target);
-  else showIndex(`No go link named "${name}"`);
+  if (target) return location.replace(target);
+
+  const { config } = await api.storage.local.get("config");
+  $("heading").textContent = `No go link named "${name}"`;
+  $("setup").hidden = !!config;
+  $("add").hidden = !config;
+  document.body.hidden = false;
+  if (config) $("url").focus();
 }
 
-const form = document.getElementById("add-form");
-const nameInput = document.getElementById("name");
-const urlInput = document.getElementById("url");
-nameInput.value = name;
-urlInput.value = new URLSearchParams(location.search).get("url") ?? "";
-(name ? urlInput : nameInput).focus();
+$("name").value = name;
+$("guide").href = GUIDE_LINKS.install.url;
 
-form.addEventListener("submit", async (event) => {
+$("add-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const status = document.getElementById("add-status");
-  status.textContent = "Saving to GitHub…";
-  const added = nameInput.value.trim().toLowerCase();
-  const result = await api.runtime.sendMessage({ type: "add", name: added, url: urlInput.value });
-  if (result.error) return (status.textContent = result.error);
+  const say = (text, tone) => (($("add-status").textContent = text), ($("add-status").dataset.tone = tone));
+  const button = event.target.querySelector("button");
+  say("Saving to GitHub…", "info");
+  button.disabled = true;
+  const added = $("name").value.trim().toLowerCase();
+  const result = await api.runtime.sendMessage({
+    type: "add",
+    name: added,
+    url: $("url").value,
+    description: $("description").value,
+  });
+  button.disabled = false;
+  if (result.error) return say(result.error, "error");
   // If you got here by opening go/<name>, carry on to it.
   if (added === name.toLowerCase()) return location.replace(withSuffix(result.url, suffix));
-  status.textContent = `Added go/${added}.`;
-  form.reset();
-  showIndex(document.getElementById("heading").textContent);
+  say(`Added go/${added}.`, "success");
+  event.target.reset();
 });
 
+// Before setup, only the built-in guides work.
 async function lookup() {
-  const { links = {} } = await api.storage.local.get("links");
-  const url = links[name.toLowerCase()];
+  const { links = {}, config } = await api.storage.local.get(["links", "config"]);
+  const url = (config ? links : GUIDE_LINKS)[name.toLowerCase()]?.url;
   return url && withSuffix(url, suffix);
 }
 
@@ -53,29 +64,4 @@ function withSuffix(url, suffix) {
   if (!suffix || suffix === "/") return url;
   if (suffix.startsWith("?")) return url + (url.includes("?") ? "&" : "?") + suffix.slice(1);
   return url.replace(/\/$/, "") + suffix;
-}
-
-async function showIndex(heading) {
-  const { links = {}, config, status = {} } = await api.storage.local.get(["links", "config", "status"]);
-  document.getElementById("heading").textContent = heading;
-  document.getElementById("message").textContent = status.error
-    ? `Sync problem: ${status.error}`
-    : `${Object.keys(links).length} links, synced ${status.syncedAt ? new Date(status.syncedAt).toLocaleString() : "never"}.`;
-
-  if (config) {
-    document.getElementById("edit").href =
-      `https://github.com/${config.repo}/edit/${config.branch}/${config.path}`;
-  }
-  document.getElementById("actions").hidden = false;
-
-  const body = document.querySelector("#links tbody");
-  body.replaceChildren();
-  for (const key of Object.keys(links).sort()) {
-    const row = body.insertRow();
-    row.insertCell().textContent = `go/${key}`;
-    const a = document.createElement("a");
-    a.href = a.textContent = links[key];
-    row.insertCell().append(a);
-  }
-  document.getElementById("links").hidden = body.rows.length === 0;
 }

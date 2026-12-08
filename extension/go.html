@@ -2,28 +2,60 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Git Go Links</title>
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
-    <main>
-      <h1 id="heading">Git Go Links</h1>
-      <p id="message"></p>
+  <!-- Hidden until we know there's no link to open, so a redirect doesn't flash the page. -->
+  <body hidden>
+    <header class="topbar">
+      <a class="brand" href="options.html"><span class="mark">go/</span>Git Go Links</a>
+      <nav>
+        <a href="options.html">All links</a>
+        <a href="options.html#settings">Settings</a>
+      </nav>
+    </header>
 
-      <form id="add-form" class="row">
-        <span>go/</span>
-        <input id="name" placeholder="name" required pattern="[\w.\-]+" aria-label="Name" />
-        <input id="url" type="url" placeholder="https://…" required aria-label="Link" />
-        <button>Add</button>
-      </form>
-      <p id="add-status"></p>
+    <main class="page">
+      <div class="page-head">
+        <h1 id="heading"></h1>
+      </div>
 
-      <p id="actions" hidden>
-        <a id="edit" target="_blank">Edit on GitHub</a> ·
-        <a href="options.html">Settings</a>
-      </p>
-      <table id="links" hidden><tbody></tbody></table>
+      <section id="setup" class="card" hidden>
+        <h2>Git Go Links isn't set up yet</h2>
+        <p class="muted">Sign in with GitHub and choose the repo that holds your team's links.</p>
+        <div class="actions">
+          <a class="button primary" href="options.html#settings">Set up</a>
+          <a id="guide" class="button">Read the setup guide</a>
+        </div>
+      </section>
+
+      <section id="add" class="card" hidden>
+        <h2>Add it now</h2>
+        <form id="add-form" class="add-form">
+          <div>
+            <label for="name">Name</label>
+            <div class="input-group">
+              <span class="prefix">go/</span>
+              <input id="name" required pattern="[\w.\-]+" autocomplete="off" />
+            </div>
+          </div>
+          <div>
+            <label for="url">URL</label>
+            <input id="url" type="url" placeholder="https://…" required />
+          </div>
+          <div class="full">
+            <label for="description">Description <span class="optional">(optional)</span></label>
+            <input id="description" placeholder="What it's for, so teammates can find it" maxlength="200" />
+          </div>
+          <div class="full actions">
+            <button class="primary">Add link</button>
+            <p id="add-status" class="notice" role="status"></p>
+          </div>
+        </form>
+      </section>
     </main>
+    <script src="guides.js"></script>
     <script src="go.js"></script>
   </body>
 </html>

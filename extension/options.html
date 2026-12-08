@@ -2,55 +2,193 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Git Go Links settings</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Git Go Links</title>
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
-    <main>
-      <h1>Git Go Links settings</h1>
+  <body class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#links"><span class="mark">go/</span>Git Go Links</a>
+      <nav class="side-nav">
+        <a href="#links" data-view="links">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>
+          Links
+        </a>
+        <a href="#settings" data-view="settings">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></svg>
+          Settings
+        </a>
+        <a id="help" target="_blank">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+          Help
+        </a>
+      </nav>
+      <div class="sync">
+        <p id="sync-state" class="sync-state"><span class="dot"></span><span id="sync-text">Not set up</span></p>
+        <button id="sync-now" class="ghost icon-button" title="Sync now" aria-label="Sync now" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+        </button>
+      </div>
+    </aside>
 
-      <section id="signed-out" hidden>
-        <p>Git Go Links keeps your links in a GitHub repo. Sign in with GitHub to start.</p>
-        <button id="sign-in">Sign in with GitHub</button>
-        <div id="device" hidden>
-          <p>Enter this code on GitHub. It's copied to your clipboard.</p>
-          <p id="user-code" class="code"></p>
-          <p><a id="verify" target="_blank">Open GitHub again</a></p>
-        </div>
-      </section>
+    <main class="content">
+      <p id="status" class="notice" role="status"></p>
+      <p id="allow-row" hidden><button id="allow" class="primary">Allow access</button></p>
 
-      <section id="signed-in" hidden>
-        <p>Signed in to GitHub as <strong id="login"></strong>. <a href="#" id="sign-out">Sign out</a></p>
-
-        <div id="no-repos" hidden>
-          <p>Next, choose the repo for your go links. GitHub asks you to give the Git Go Links app access to it.</p>
-          <p class="row tight">
-            <a id="install" class="button" target="_blank">Choose repos on GitHub</a>
-            <button id="refresh">Refresh</button>
-          </p>
-          <small>
-            No repo yet? <a id="create" target="_blank">Create a private repo</a> first, then choose it.
-            If it has no links.json, Git Go Links adds one with a short README.
-          </small>
-        </div>
-
-        <div id="has-repos" hidden>
-          <label for="repo">Links repo</label>
-          <div class="row tight">
-            <select id="repo"></select>
-            <button id="use">Use this repo</button>
+      <section id="view-links" hidden>
+        <header class="view-head">
+          <div>
+            <h1>Go links</h1>
+            <p id="links-summary" class="muted"></p>
           </div>
-          <small>
-            Missing a repo? <a id="install-more" target="_blank">Give the app access to it</a>, then
-            <a href="#" id="refresh-more">refresh</a>. If the repo has no links.json, Git Go Links adds one with a short README.
-          </small>
+          <div id="links-actions" class="actions">
+            <a id="edit-file" class="button" target="_blank">Edit on GitHub</a>
+            <button id="new-link" class="primary">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+              New link
+            </button>
+          </div>
+        </header>
+
+        <div id="links-setup" class="card empty" hidden>
+          <h2>Connect a repo to see your links</h2>
+          <p class="muted">Git Go Links keeps your team's links in a GitHub repo. Setup takes a minute.</p>
+          <a class="button primary" href="#settings">Set up</a>
+        </div>
+
+        <div id="links-panel" class="card flush" hidden>
+          <div class="toolbar">
+            <label class="search">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+              <input id="search" type="search" placeholder="Search links" aria-label="Search links" autocomplete="off" />
+              <kbd>/</kbd>
+            </label>
+          </div>
+          <table id="links">
+            <thead>
+              <tr><th class="name">Name</th><th>Opens</th><th class="row-actions"><span class="visually-hidden">Actions</span></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="no-matches" class="empty" hidden></p>
         </div>
       </section>
 
-      <p id="status"></p>
-      <p><button id="allow" hidden>Allow access</button></p>
-      <p><a href="go.html">See all go links</a></p>
+      <section id="view-settings" hidden>
+        <header class="view-head">
+          <div>
+            <h1>Settings</h1>
+            <p class="muted">Connect GitHub and choose the repo that holds your go links.</p>
+          </div>
+        </header>
+
+        <section id="signed-out" class="card" hidden>
+          <div class="card-head">
+            <h2>GitHub account</h2>
+            <p class="muted">Git Go Links keeps your links in a GitHub repo. Sign in to get started.</p>
+          </div>
+          <div><button id="sign-in" class="primary">Sign in with GitHub</button></div>
+          <div id="device" class="device" hidden>
+            <p>Enter this code on GitHub. It's copied to your clipboard.</p>
+            <p id="user-code" class="code"></p>
+            <p class="muted">Waiting for you to approve. <a id="verify" target="_blank">Open GitHub again</a></p>
+          </div>
+        </section>
+
+        <div id="signed-in" hidden>
+          <section class="card">
+            <div class="card-head">
+              <h2>GitHub account</h2>
+            </div>
+            <div class="account">
+              <img id="avatar" class="avatar" alt="" />
+              <div class="grow">
+                <p><strong id="login"></strong></p>
+                <p class="muted small">Links you add or change are committed as you.</p>
+              </div>
+              <button id="sign-out">Sign out</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2>Links repo</h2>
+              <p id="current" class="muted"></p>
+            </div>
+            <div id="no-repos" class="stack" hidden>
+              <div class="actions">
+                <a id="install" class="button primary" target="_blank">Choose repos on GitHub</a>
+                <button id="refresh">Refresh</button>
+              </div>
+              <p class="hint">
+                No repo yet? <a id="create" target="_blank">Create a private repo</a> first, then choose it.
+                If it has no links.json, Git Go Links adds one with a short README.
+              </p>
+            </div>
+
+            <div id="has-repos" class="stack" hidden>
+              <div>
+                <label for="repo">Repository</label>
+                <div class="row">
+                  <select id="repo"></select>
+                  <button id="use" class="primary">Use this repo</button>
+                </div>
+              </div>
+              <p class="hint">
+                Missing a repo? <a id="install-more" target="_blank">Give the app access to it</a>, then
+                <a href="#" id="refresh-more">refresh</a>. If the repo has no links.json, Git Go Links adds one with
+                a short README.
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Guides</h2>
+          </div>
+          <ul class="list">
+            <li><a id="guide-install" target="_blank"><code>go/install</code></a><span class="muted">How to set up Git Go Links</span></li>
+            <li><a id="guide-golinks" target="_blank"><code>go/golinks</code></a><span class="muted">How to use go links</span></li>
+            <li><a href="https://github.com/alaycock/git-go-links" target="_blank">Source code</a><span id="version" class="muted"></span></li>
+          </ul>
+        </section>
+      </section>
     </main>
+
+    <dialog id="link-dialog" aria-labelledby="dialog-title">
+      <form id="link-form">
+        <header class="dialog-head">
+          <h2 id="dialog-title">New go link</h2>
+        </header>
+        <div class="dialog-body stack">
+          <div>
+            <label for="link-name">Name</label>
+            <div class="input-group">
+              <span class="prefix">go/</span>
+              <input id="link-name" placeholder="standup" required pattern="[\w.\-]+" autocomplete="off" />
+            </div>
+          </div>
+          <div>
+            <label for="link-url">URL</label>
+            <input id="link-url" type="url" placeholder="https://…" required />
+          </div>
+          <div>
+            <label for="link-description">Description <span class="optional">(optional)</span></label>
+            <input id="link-description" placeholder="What it's for, so teammates can find it" maxlength="200" />
+          </div>
+          <p id="dialog-status" class="notice" role="status"></p>
+        </div>
+        <footer class="dialog-foot">
+          <button type="button" id="delete-link" class="danger" hidden>Delete</button>
+          <span class="grow"></span>
+          <button type="button" id="cancel">Cancel</button>
+          <button id="save-link" class="primary">Save</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <script src="guides.js"></script>
     <script src="github.js"></script>
     <script src="options.js"></script>
   </body>

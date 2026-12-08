@@ -15,24 +15,28 @@ api.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 api.runtime.onStartup.addListener(setup);
 api.alarms.onAlarm.addListener(() => sync());
-// The toolbar button opens the add form with the current page's address filled in.
+// The toolbar button opens the links page's add dialog with the current page's address filled in.
 api.action.onClicked.addListener((tab) => {
   const current = /^https?:/.test(tab?.url ?? "") ? `?url=${encodeURIComponent(tab.url)}` : "";
-  api.tabs.create({ url: GO_PAGE + current });
+  api.tabs.create({ url: api.runtime.getURL("options.html") + current });
 });
 
+const actions = {
+  sync: () => sync(),
+  add: (msg) => addLink(msg.name, msg.url, msg.description),
+  update: (msg) => updateLink(msg.name, msg.url, msg.description),
+  remove: (msg) => removeLink(msg.name),
+};
 api.runtime.onMessage.addListener((msg, _sender, reply) => {
-  if (msg.type === "sync") {
-    sync().then(reply);
-    return true;
-  }
-  if (msg.type === "add") {
-    addLink(msg.name, msg.url).then(reply, (e) => reply({ error: e.message }));
-    return true;
-  }
+  const action = actions[msg.type];
+  if (!action) return;
+  action(msg).then(reply, (e) => reply({ error: e.message }));
+  return true;
 });
 
 async function setup() {
+  // Fetch the file in full after an install, update or restart, so stored links match this version's format.
+  await api.storage.local.remove("etag");
   await installRedirectRules();
   await api.alarms.create("sync", { periodInMinutes: SYNC_MINUTES });
   await sync();
@@ -84,14 +88,56 @@ async function fetchLinks() {
   }
 }
 
-// Commits the new link straight to the configured branch, as the signed-in person.
-async function addLink(name, url) {
-  const { auth, config } = await api.storage.local.get(["auth", "config"]);
-  if (!auth?.token || !config) throw new Error(NOT_SET_UP);
+async function addLink(name, url, description) {
+  ({ name, url, description } = checkLink(name, url, description));
+  await changeLinks((data) => {
+    const taken = findName(data, name);
+    if (taken) throw new Error(`go/${name} already points to ${data[taken].url ?? data[taken]}. Edit it in the list instead.`);
+    data[name] = entry(url, description);
+    return `Add go/${name}`;
+  });
+  return { url };
+}
+
+async function updateLink(name, url, description) {
+  ({ name, url, description } = checkLink(name, url, description));
+  await changeLinks((data) => {
+    const key = findName(data, name);
+    if (!key) throw new Error(`go/${name} was removed. Add it again instead.`);
+    data[key] = entry(url, description);
+    return `Update go/${name}`;
+  });
+  return { url };
+}
+
+async function removeLink(name) {
+  name = name.trim().toLowerCase();
+  await changeLinks((data) => {
+    const key = findName(data, name);
+    if (!key) return null;
+    delete data[key];
+    return `Remove go/${name}`;
+  });
+  return {};
+}
+
+function checkLink(name, url, description = "") {
   name = name.trim().toLowerCase();
   url = url.trim();
+  description = description.trim();
   if (!/^[\w.-]+$/.test(name)) throw new Error("Names can use letters, numbers, dots, dashes and underscores.");
   if (!/^https?:\/\//i.test(url)) throw new Error("The link must start with http:// or https://.");
+  return { name, url, description };
+}
+
+const entry = (url, description) => (description ? { url, description } : url);
+const findName = (data, name) => Object.keys(data).find((key) => key.toLowerCase() === name);
+
+// Commits a change to links.json straight to the configured branch, as the signed-in person.
+// `edit` changes the parsed file in place and returns the commit message, or null to change nothing.
+async function changeLinks(edit) {
+  const { auth, config } = await api.storage.local.get(["auth", "config"]);
+  if (!auth?.token || !config) throw new Error(NOT_SET_UP);
 
   let lastSha;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -102,17 +148,15 @@ async function addLink(name, url) {
     const text = decodeContent(file.content);
     parseLinks(text); // Don't build on a broken file.
     const data = JSON.parse(text);
-    const taken = Object.keys(data).find((key) => key.toLowerCase() === name);
-    if (taken) throw new Error(`go/${name} already points to ${data[taken]}. Change it on GitHub.`);
-
-    data[name] = url;
+    const message = edit(data);
+    if (!message) return;
     try {
       await putFile(auth.token, config.repo, {
         path: config.path,
         text: `${JSON.stringify(data, null, 2)}\n`,
         sha: file.sha,
         branch: config.branch,
-        message: `Add go/${name}`,
+        message,
       });
     } catch (e) {
       if (e.status === 403) throw new Error(`You don't have write access to ${config.repo}.`);
@@ -122,25 +166,28 @@ async function addLink(name, url) {
       lastSha = file.sha;
       continue;
     }
-    // Use the link right away; the next sync fetches the whole file again.
+    // Use the change right away; the next sync fetches the whole file again.
     await api.storage.local.set({ links: parseLinks(JSON.stringify(data)), etag: null });
     sync();
-    return { url };
+    return;
   }
   throw new Error("The links file kept changing while saving. Try again.");
 }
 
+// Each entry is a URL, or { "url": ..., "description": ... }. Returns name -> { url, description }.
 function parseLinks(text) {
   const data = JSON.parse(text);
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("links.json must be an object of name to URL");
   }
   const links = {};
-  for (const [name, url] of Object.entries(data)) {
+  for (const [name, value] of Object.entries(data)) {
+    const { url, description = "" } = typeof value === "string" ? { url: value } : (value ?? {});
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
       throw new Error(`"${name}" must point to an http(s) URL`);
     }
-    links[name.toLowerCase()] = url;
+    if (typeof description !== "string") throw new Error(`"${name}" has a description that isn't text`);
+    links[name.toLowerCase()] = { url, description };
   }
   return links;
 }
@@ -157,8 +204,10 @@ api.omnibox.onInputChanged.addListener(async (text, suggest) => {
   const query = text.trim().toLowerCase();
   // Chrome reads the description as XML; Firefox shows it as plain text.
   const xml = (s) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const describe = (name) =>
-    IS_FIREFOX ? `${name}  ${links[name]}` : `${xml(name)} <dim>${xml(links[name])}</dim>`;
+  const describe = (name) => {
+    const detail = links[name].description || links[name].url;
+    return IS_FIREFOX ? `${name}  ${detail}` : `${xml(name)} <dim>${xml(detail)}</dim>`;
+  };
   suggest(
     Object.keys(links)
       .filter((name) => name.includes(query))

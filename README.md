@@ -2,6 +2,8 @@
 
 Type `go/name` in Chrome or Firefox to open a shared link. Your team keeps its links in a `links.json` file in a private GitHub repo, and this extension syncs them. There's no server to run.
 
+The [site](https://alaycock.github.io/git-go-links/) has a [setup guide](https://alaycock.github.io/git-go-links/install/) and a [usage guide](https://alaycock.github.io/git-go-links/guide/) written for everyone. `go/install` and `go/golinks` open them, even before setup. The site lives in [`docs`](docs) and is served by GitHub Pages.
+
 ## Install
 
 1. Clone this repo.
@@ -15,26 +17,31 @@ The extension opens its settings when you install it.
 
 1. Click **Sign in with GitHub** and enter the code it shows on GitHub.
 2. Pick the repo for your links. To start a new one, use the settings page's links to create a private repo and give the Git Go Links app access to it. To join your team's, ask whoever owns the repo to give the app access to it.
-3. Click **Use this repo**. If the repo has no `links.json`, the extension adds one, plus a short README if there isn't one.
+3. Click **Use this repo**. If the repo has no `links.json`, the extension adds one with `go/install`, `go/golinks` and `go/links`, plus a short README if there isn't one.
 
 The extension can only reach repos you've given the Git Go Links app access to, and only their files. Your sign-in stays in your browser. To revoke it, remove Git Go Links under **Applications** in your GitHub settings.
 
-`links.json` maps names to `http(s)` URLs:
+`links.json` maps names to `http(s)` URLs. A link can also have a description, which shows in the list and in address bar suggestions:
 
 ```json
 {
   "standup": "https://meet.google.com/abc-defg-hij",
-  "roadmap": "https://docs.google.com/document/d/..."
+  "roadmap": {
+    "url": "https://docs.google.com/document/d/...",
+    "description": "Product roadmap for this quarter"
+  }
 }
 ```
 
-Add links from the extension, or edit the file on GitHub to add, change, or remove them. Names ignore case. Everyone's browser picks up the change within a minute, or right away when they open a name it doesn't know yet. If an edit breaks the file, the extension keeps the last good links and shows the error at `go/`.
+Add, change, or remove links from the extension, or edit the file on GitHub. Names ignore case. Everyone's browser picks up the change within a minute, or right away when they open a name it doesn't know yet. If an edit breaks the file, the extension keeps the last good links and shows the error at `go/`.
 
 ## Use
 
 - `go/name` opens the link.
-- `go/` lists every link.
-- To add a link, open a name that doesn't exist yet, or click the toolbar button to start from the page you're on. Enter the name and URL and click **Add**. The extension commits it straight to the links repo's default branch as you, so you need write access to the repo. It won't replace an existing name; change those on GitHub.
+- `go/` opens the links page, where you can search every link by name, description or URL. Press `/` to jump to the search box.
+- To add a link, open a name that doesn't exist yet, click **New link** on the links page, or click the toolbar button to start from the page you're on.
+- To change or delete a link, click the pencil next to it on the links page. To rename one, add the new name and delete the old.
+- Every change is committed straight to the links repo's default branch as you, so you need write access to the repo.
 - If Chrome searches `go/name` instead of opening it, type `go`, a space, then the name. This also suggests names as you type.
 
 ## Variables
@@ -58,7 +65,7 @@ Every `{*}` gets the whole rest of what you typed, without the leading `/`. If y
 
 ## Fork it
 
-To run your own copy, [register a GitHub App](https://github.com/settings/apps/new) with device flow on, expiring user tokens off, Contents set to read and write, and webhooks off. Put its client ID and URL slug in `GITHUB_APP` in [`extension/github.js`](extension/github.js).
+To run your own copy, [register a GitHub App](https://github.com/settings/apps/new) with device flow on, expiring user tokens off, Contents set to read and write, and webhooks off. Put its client ID and URL slug in `GITHUB_APP` in [`extension/github.js`](extension/github.js). To host your own guides, change `SITE` in [`extension/guides.js`](extension/guides.js).
 
 ## License
 

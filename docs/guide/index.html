@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to use go links</title>
+    <link rel="stylesheet" href="../site.css" />
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap">
+        <a class="brand" href="../"><span class="mark">go/</span>Git Go Links</a>
+        <nav>
+          <a href="./" aria-current="page">Guide</a>
+          <a href="../install/">Install</a>
+          <a href="https://github.com/alaycock/git-go-links">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap narrow guide">
+      <h1>How to use go links</h1>
+      <p class="lede">
+        A go link is a short name for a web address. Your whole team shares the same names, so
+        <code>go/standup</code> opens the same meeting for everyone.
+      </p>
+
+      <h2>Open a link</h2>
+      <p>Type <code>go/</code> and the name in your address bar, then press Enter. For example, <code>go/standup</code>.</p>
+      <p class="tip">
+        <strong>Seeing search results instead?</strong> Type <kbd>go</kbd>, press the space bar, then type the name.
+        Your browser suggests matching links as you type.
+      </p>
+
+      <h2>See every link</h2>
+      <p>Type <code>go/</code> on its own. You get a list of every link, with a search box at the top.</p>
+
+      <h2>Add a link</h2>
+      <ol>
+        <li>Type the name you want, like <code>go/roadmap</code>.</li>
+        <li>If nobody has used it yet, you'll see a form. Paste the web address.</li>
+        <li>Add a short description so teammates know what it's for, then click <strong>Add link</strong>.</li>
+      </ol>
+      <p>You can also click the Git Go Links button in your browser's toolbar to add the page you're on.</p>
+
+      <h2>Change or delete a link</h2>
+      <ol>
+        <li>Type <code>go/</code> to see every link.</li>
+        <li>Point at the link and click the pencil.</li>
+        <li>Change the address or description and click <strong>Save</strong>, or click <strong>Delete</strong>.</li>
+      </ol>
+      <p>Changes reach everyone on your team within a minute.</p>
+
+      <h2>Go further with extra words</h2>
+      <p>Anything you type after the name is added to the end of the link.</p>
+      <table>
+        <thead>
+          <tr><th>The link</th><th>You type</th><th>It opens</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>go/pr</code> → github.com/acme/app/pull</td><td><code>go/pr/123</code></td><td>github.com/acme/app/pull/123</td></tr>
+          <tr><td><code>go/main</code> → github.com/acme/app/blob/main</td><td><code>go/main/app.ts</code></td><td>github.com/acme/app/blob/main/app.ts</td></tr>
+        </tbody>
+      </table>
+      <p>
+        To put the extra words somewhere in the middle, write <code>{*}</code> where they go. For example, a link to
+        <code>github.com/orgs/acme/teams/{*}/members</code> makes <code>go/team/design</code> open the design team's
+        members.
+      </p>
+
+      <h2>Tips for good names</h2>
+      <ul>
+        <li>Keep them short and lowercase, like <code>go/oncall</code>.</li>
+        <li>Use dashes between words, like <code>go/team-docs</code>.</li>
+        <li>Name the thing, not the tool: <code>go/roadmap</code> beats <code>go/google-doc-3</code>.</li>
+      </ul>
+
+      <div class="next">
+        <strong>Not set up yet?</strong> <a href="../install/">Set up Git Go Links</a> in about five minutes.
+      </div>
+    </main>
+
+    <footer class="site">
+      <div class="wrap">
+        Git Go Links is <a href="https://github.com/alaycock/git-go-links">open source</a> under the MIT license.
+      </div>
+    </footer>
+  </body>
+</html>
