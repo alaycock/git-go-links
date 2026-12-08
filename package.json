@@ -4,7 +4,8 @@
   "type": "commonjs",
   "scripts": {
     "test": "node --test --test-concurrency=1 \"tests/*.test.js\" \"tests/*.test.mjs\"",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "screenshots": "node scripts/screenshots.js"
   },
   "devDependencies": {
     "playwright": "1.65.2"
