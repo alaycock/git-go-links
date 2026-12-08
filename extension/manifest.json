@@ -1,25 +1,57 @@
 {
   "manifest_version": 3,
   "name": "Go links",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Type go/name in the address bar to open a link from your team's GitHub repo.",
-  "permissions": ["storage", "alarms", "activeTab", "declarativeNetRequestWithHostAccess"],
+  "permissions": [
+    "storage",
+    "alarms",
+    "activeTab",
+    "declarativeNetRequestWithHostAccess"
+  ],
   "host_permissions": [
     "http://go/*",
     "https://go/*",
     "https://www.google.com/*",
-    "https://api.github.com/*"
+    "https://api.github.com/*",
+    "https://github.com/*"
   ],
-  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
-  "action": { "default_title": "Go links" },
-  "options_ui": { "page": "options.html", "open_in_tab": true },
-  "omnibox": { "keyword": "go" },
-  "web_accessible_resources": [{ "resources": ["go.html"], "matches": ["<all_urls>"] }],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "github.js",
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_title": "Go links"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "omnibox": {
+    "keyword": "go"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "go.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "golinks@alaycock",
       "strict_min_version": "140.0",
-      "data_collection_permissions": { "required": ["authenticationInfo"] }
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo"
+        ]
+      }
     }
   }
 }

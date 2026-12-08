@@ -47,6 +47,18 @@ input {
 .row button {
   margin-top: 0;
 }
+.row.tight {
+  margin-top: 0;
+}
+select {
+  flex: 1;
+  padding: 6px 8px;
+  font: inherit;
+}
+.code {
+  font: 600 28px/1.2 ui-monospace, monospace;
+  letter-spacing: 0.1em;
+}
 small {
   opacity: 0.7;
 }

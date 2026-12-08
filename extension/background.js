@@ -1,11 +1,18 @@
+// Chrome runs this as a service worker and needs the import; Firefox loads github.js first itself.
+if (typeof importScripts === "function") importScripts("github.js");
+
 // Firefox has promise-based APIs on `browser`; Chrome has them on `chrome`.
 const api = globalThis.browser ?? chrome;
 const IS_FIREFOX = location.protocol === "moz-extension:";
 // Polling is cheap: GitHub doesn't count a 304 (unchanged) reply against the rate limit.
 const SYNC_MINUTES = 1;
 const GO_PAGE = api.runtime.getURL("go.html");
+const NOT_SET_UP = "Not set up yet. Open the extension's settings.";
 
-api.runtime.onInstalled.addListener(setup);
+api.runtime.onInstalled.addListener(async ({ reason }) => {
+  await setup();
+  if (reason === "install") api.runtime.openOptionsPage();
+});
 api.runtime.onStartup.addListener(setup);
 api.alarms.onAlarm.addListener(() => sync());
 // The toolbar button opens the add form with the current page's address filled in.
@@ -57,24 +64,16 @@ function sync() {
 }
 
 async function fetchLinks() {
-  const { config, etag } = await api.storage.local.get(["config", "etag"]);
-  if (!config?.token) return setStatus({ error: "Not set up yet. Open the extension's options." });
+  const { auth, config, etag } = await api.storage.local.get(["auth", "config", "etag"]);
+  if (!auth?.token || !config) return setStatus({ error: NOT_SET_UP });
 
-  const url =
-    `https://api.github.com/repos/${config.repo}/contents/${config.path}` +
-    `?ref=${encodeURIComponent(config.branch)}`;
   try {
-    const res = await fetch(url, {
-      cache: "no-store",
-      headers: {
-        Accept: "application/vnd.github.raw+json",
-        Authorization: `Bearer ${config.token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(etag && { "If-None-Match": etag }),
-      },
-    });
+    const res = await githubFetch(
+      auth.token,
+      `/repos/${config.repo}/contents/${config.path}?ref=${encodeURIComponent(config.branch)}`,
+      { headers: { Accept: "application/vnd.github.raw+json", ...(etag && { "If-None-Match": etag }) } },
+    );
     if (res.status === 304) return setStatus({ syncedAt: Date.now(), error: null });
-    if (!res.ok) throw new Error(`GitHub returned ${res.status} for ${config.repo}/${config.path}`);
 
     const links = parseLinks(await res.text());
     await api.storage.local.set({ links, etag: res.headers.get("ETag") });
@@ -85,38 +84,38 @@ async function fetchLinks() {
   }
 }
 
-// Commits the new link straight to the configured branch, as the token's owner.
+// Commits the new link straight to the configured branch, as the signed-in person.
 async function addLink(name, url) {
-  const { config } = await api.storage.local.get("config");
-  if (!config?.token) throw new Error("Not set up yet. Open the extension's options.");
+  const { auth, config } = await api.storage.local.get(["auth", "config"]);
+  if (!auth?.token || !config) throw new Error(NOT_SET_UP);
   name = name.trim().toLowerCase();
   url = url.trim();
   if (!/^[\w.-]+$/.test(name)) throw new Error("Names can use letters, numbers, dots, dashes and underscores.");
   if (!/^https?:\/\//i.test(url)) throw new Error("The link must start with http:// or https://.");
 
-  const fileUrl = `https://api.github.com/repos/${config.repo}/contents/${config.path}`;
   let lastSha;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const file = await github(config, `${fileUrl}?ref=${encodeURIComponent(config.branch)}`);
-    const text = new TextDecoder().decode(Uint8Array.from(atob(file.content.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+    const file = await github(
+      auth.token,
+      `/repos/${config.repo}/contents/${config.path}?ref=${encodeURIComponent(config.branch)}`,
+    );
+    const text = decodeContent(file.content);
     parseLinks(text); // Don't build on a broken file.
     const data = JSON.parse(text);
     const taken = Object.keys(data).find((key) => key.toLowerCase() === name);
     if (taken) throw new Error(`go/${name} already points to ${data[taken]}. Change it on GitHub.`);
 
     data[name] = url;
-    const bytes = new TextEncoder().encode(`${JSON.stringify(data, null, 2)}\n`);
     try {
-      await github(config, fileUrl, {
-        method: "PUT",
-        body: JSON.stringify({
-          message: `Add go/${name}`,
-          content: btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")),
-          sha: file.sha,
-          branch: config.branch,
-        }),
+      await putFile(auth.token, config.repo, {
+        path: config.path,
+        text: `${JSON.stringify(data, null, 2)}\n`,
+        sha: file.sha,
+        branch: config.branch,
+        message: `Add go/${name}`,
       });
     } catch (e) {
+      if (e.status === 403) throw new Error(`You don't have write access to ${config.repo}.`);
       // 409 usually means someone else changed the file since we read it, so read it again.
       // If the file hasn't changed, the 409 has another cause, like branch protection.
       if (e.status !== 409 || file.sha === lastSha) throw e;
@@ -129,27 +128,6 @@ async function addLink(name, url) {
     return { url };
   }
   throw new Error("The links file kept changing while saving. Try again.");
-}
-
-async function github(config, url, init = {}) {
-  const res = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${config.token}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  });
-  if (res.ok) return res.json();
-  const { message } = await res.json().catch(() => ({}));
-  const error = new Error(
-    init.method === "PUT" && res.status === 403
-      ? `Your token can't write to ${config.repo}. Give it Contents: Read and write.`
-      : `GitHub returned ${res.status}${message ? `: ${message}` : ""}`,
-  );
-  error.status = res.status;
-  throw error;
 }
 
 function parseLinks(text) {

@@ -8,29 +8,38 @@
   <body>
     <main>
       <h1>Go links settings</h1>
-      <form id="form">
-        <label for="repo">Repository</label>
-        <input id="repo" placeholder="owner/golinks-data" required pattern="[\w.\-]+\/[\w.\-]+" />
 
-        <label for="branch">Branch</label>
-        <input id="branch" value="main" required />
+      <section id="signed-out" hidden>
+        <p>Go links keeps your links in a GitHub repo. Sign in with GitHub to start.</p>
+        <button id="sign-in">Sign in with GitHub</button>
+        <div id="device" hidden>
+          <p>Enter this code on GitHub. It's copied to your clipboard.</p>
+          <p id="user-code" class="code"></p>
+          <p><a id="verify" target="_blank">Open GitHub again</a></p>
+        </div>
+      </section>
 
-        <label for="path">Links file</label>
-        <input id="path" value="links.json" required />
+      <section id="signed-in" hidden>
+        <p>Signed in to GitHub as <strong id="login"></strong>. <a href="#" id="sign-out">Sign out</a></p>
 
-        <label for="token">GitHub token</label>
-        <input id="token" type="password" required autocomplete="off" />
+        <label for="repo">Links repo</label>
+        <div class="row tight">
+          <select id="repo"></select>
+          <button id="use">Use this repo</button>
+        </div>
         <small>
-          A <a href="https://github.com/settings/personal-access-tokens/new" target="_blank">fine-grained token</a>
-          with access to only this repository. Set Contents to read-only, or to read and write so you can add links here. It stays in this browser and is sent
-          only to api.github.com.
+          The list shows repos you've given the Go links app access to.
+          <a id="create" target="_blank">Create a private repo</a>, then
+          <a id="install" target="_blank">give the app access to it</a>. Come back here and it shows up.
+          If the repo has no links.json, Go links adds one with a short README.
         </small>
+      </section>
 
-        <button>Save and sync</button>
-      </form>
       <p id="status"></p>
+      <p><button id="allow" hidden>Allow access</button></p>
       <p><a href="go.html">See all go links</a></p>
     </main>
+    <script src="github.js"></script>
     <script src="options.js"></script>
   </body>
 </html>
