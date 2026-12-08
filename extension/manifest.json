@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Go links",
+  "version": "0.1.0",
+  "description": "Type go/name in the address bar to open a link from your team's GitHub repo.",
+  "permissions": ["storage", "alarms", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": [
+    "http://go/*",
+    "https://go/*",
+    "https://www.google.com/*",
+    "https://api.github.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Go links" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "omnibox": { "keyword": "go" },
+  "web_accessible_resources": [{ "resources": ["go.html"], "matches": ["<all_urls>"] }]
+}

@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light dark;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+main {
+  max-width: 720px;
+  margin: 48px auto;
+  padding: 0 16px;
+}
+h1 {
+  font-size: 22px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+td {
+  padding: 6px 12px 6px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  word-break: break-all;
+}
+td:first-child {
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+  word-break: normal;
+}
+label {
+  display: block;
+  margin: 16px 0 4px;
+  font-weight: 600;
+}
+input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font: inherit;
+}
+small {
+  opacity: 0.7;
+}
+button {
+  margin-top: 20px;
+  padding: 6px 16px;
+  font: inherit;
+}

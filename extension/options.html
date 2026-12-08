@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Go links settings</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Go links settings</h1>
+      <form id="form">
+        <label for="repo">Repository</label>
+        <input id="repo" placeholder="owner/golinks-data" required pattern="[\w.\-]+\/[\w.\-]+" />
+
+        <label for="branch">Branch</label>
+        <input id="branch" value="main" required />
+
+        <label for="path">Links file</label>
+        <input id="path" value="links.json" required />
+
+        <label for="token">GitHub token</label>
+        <input id="token" type="password" required autocomplete="off" />
+        <small>
+          A <a href="https://github.com/settings/personal-access-tokens/new" target="_blank">fine-grained token</a>
+          with access to only this repository and Contents set to read-only. It stays in this browser and is sent
+          only to api.github.com.
+        </small>
+
+        <button>Save and sync</button>
+      </form>
+      <p id="status"></p>
+      <p><a href="go.html">See all go links</a></p>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>
