@@ -11,6 +11,7 @@ $("install").href = $("install-more").href = `https://github.com/apps/${GITHUB_A
 $("help").href = GUIDE_LINKS.golinks.url;
 
 render();
+showFirefoxSetup();
 // Pick up a repo created or granted on GitHub when you come back to this tab.
 window.addEventListener("focus", () => $("signed-in").hidden || loadRepos());
 window.addEventListener("hashchange", showView);
@@ -193,6 +194,26 @@ $("delete-link").addEventListener("click", () => {
     return;
   }
   saveChange({ type: "remove", name: editing }, `Deleted go/${editing}.`);
+});
+
+// Firefox doesn't learn that go is a host from visits, so it needs this one-time setting.
+const IS_FIREFOX = location.protocol === "moz-extension:";
+const FIREFOX_PREF = "browser.fixup.domainwhitelist.go";
+
+async function showFirefoxSetup() {
+  const { firefoxSetupDone } = await api.storage.local.get("firefoxSetupDone");
+  $("firefox-setup").hidden = $("firefox-banner").hidden = !IS_FIREFOX || !!firefoxSetupDone;
+}
+
+$("copy-pref").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(FIREFOX_PREF);
+  $("copy-pref").textContent = "Copied";
+});
+
+$("firefox-done").addEventListener("click", async () => {
+  await api.storage.local.set({ firefoxSetupDone: true });
+  say("Done. Try typing go/golinks in the address bar.", "success");
+  showFirefoxSetup();
 });
 
 // Settings

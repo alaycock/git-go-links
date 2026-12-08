@@ -83,6 +83,7 @@ run(async () => {
     page = ctx.pages().find((p) => p.url().endsWith("options.html"));
   }
   check("install opens settings", !!page);
+  check("Chrome skips the Firefox setup", page && (await page.locator("#firefox-setup").isHidden()));
   page ??= await ctx.newPage();
   if (!page.url().endsWith("options.html")) await page.goto(`chrome-extension://${id}/options.html`);
   page.on("console", (m) => m.type() === "error" && console.log("console error:", m.text()));

@@ -47,10 +47,9 @@ Upload `dist/git-go-links-chrome-<version>.zip`.
 - **storage:** Keeps the GitHub sign-in, the chosen repo, and a local copy of the links so they open instantly.
 - **alarms:** Checks GitHub for changed links once a minute.
 - **activeTab:** When you click the toolbar button, reads the current page's address so you can save it as a new link.
-- **declarativeNetRequestWithHostAccess:** Redirects addresses that start with go/ to the matching link. Only touches go/ addresses and Google searches for go/ names.
+- **declarativeNetRequestWithHostAccess:** Redirects addresses that start with go/ to the matching link. Only touches go/ addresses.
 - **Host permissions:**
   - `http://go/*`, `https://go/*`: the go/ addresses the extension opens.
-  - `https://www.google.com/*`: browsers sometimes search for "go/name" instead of opening it; the extension catches only those searches.
   - `https://api.github.com/*`: reads and saves the links file in the user's GitHub repo.
   - `https://github.com/*`: GitHub sign-in (device flow).
 - **Remote code:** No, I am not using remote code.

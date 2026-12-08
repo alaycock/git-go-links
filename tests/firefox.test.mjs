@@ -90,6 +90,10 @@ try {
     return t;
   };
   check("settings open signed out", await evaluate(`!document.getElementById("signed-out").hidden`), "");
+  check("settings show the one-time Firefox setup", await evaluate(`!document.getElementById("firefox-setup").hidden`));
+  await evaluate(`document.getElementById("firefox-done").click()`);
+  await sleep(300);
+  check("done hides the Firefox setup", await evaluate(`document.getElementById("firefox-setup").hidden && document.getElementById("firefox-banner").hidden`));
 
   // Real click (sign-in asks for permissions, which needs a user gesture), against real github.com.
   const { nodes } = await cmd("browsingContext.locateNodes", { context, locator: { type: "css", value: "#sign-in" } });
@@ -123,7 +127,6 @@ try {
   await go("http://go/gh", "https://example.com/github");
   await go("http://go/docs/setup?x=1", "https://example.com/docs/setup?x=1");
   await go("http://go/team/design", "https://example.com/teams/design/members");
-  await go("https://www.google.com/search?client=firefox-b-d&q=go%2Fgh", "https://example.com/github");
   await go("http://go/nope", /go\.html#nope$/);
   await sleep(1500);
   check("miss page offers to add it", await evaluate(`!document.getElementById("add").hidden`));

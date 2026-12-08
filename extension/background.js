@@ -11,7 +11,11 @@ const NOT_SET_UP = "Not set up yet. Open the extension's settings.";
 
 api.runtime.onInstalled.addListener(async ({ reason }) => {
   await setup();
-  if (reason === "install") api.runtime.openOptionsPage();
+  if (reason !== "install") return;
+  // Chrome treats go/name as an address once it has visited the go host, so open settings through it.
+  // Firefox doesn't learn from visits; its settings page explains the one-time setup instead.
+  if (IS_FIREFOX) api.runtime.openOptionsPage();
+  else api.tabs.create({ url: "http://go/" });
 });
 api.runtime.onStartup.addListener(setup);
 api.alarms.onAlarm.addListener(() => sync());
@@ -42,22 +46,20 @@ async function setup() {
   await sync();
 }
 
-// Sends go/<anything> to go.html, which looks the name up. Browsers sometimes search a typed
-// "go/name" instead of opening it, so a Google search for it is caught too.
+// Sends go/<anything> to go.html, which looks the name up.
 async function installRedirectRules() {
-  const redirect = (id, regexFilter) => ({
-    id,
-    priority: 1,
-    action: { type: "redirect", redirect: { regexSubstitution: `${GO_PAGE}#\\1` } },
-    condition: { regexFilter, resourceTypes: ["main_frame"] },
-  });
-  const rules = [
-    redirect(1, "^https?://go/(.*)$"),
-    redirect(2, "^https://www\\.google\\.com/search\\?(?:.*&)?q=go%2F([^&]*).*$"),
-  ];
+  // Replace every existing rule, including ones older versions added.
+  const existing = await api.declarativeNetRequest.getDynamicRules();
   await api.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: rules.map((r) => r.id),
-    addRules: rules,
+    removeRuleIds: existing.map((rule) => rule.id),
+    addRules: [
+      {
+        id: 1,
+        priority: 1,
+        action: { type: "redirect", redirect: { regexSubstitution: `${GO_PAGE}#\\1` } },
+        condition: { regexFilter: "^https?://go/(.*)$", resourceTypes: ["main_frame"] },
+      },
+    ],
   });
 }
 

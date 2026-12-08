@@ -50,6 +50,11 @@
           </div>
         </header>
 
+        <p id="firefox-banner" class="notice" hidden>
+          Firefox needs a one-time setting before it opens go/ links from the address bar.
+          <a href="#settings">Set it up</a>
+        </p>
+
         <div id="links-setup" class="card empty" hidden>
           <h2>Connect a repo to see your links</h2>
           <p class="muted">Git Go Links keeps your team's links in a GitHub repo. Setup takes a minute.</p>
@@ -142,6 +147,25 @@
             </div>
           </section>
         </div>
+
+        <section id="firefox-setup" class="card" hidden>
+          <div class="card-head">
+            <h2>Let Firefox open go/ links</h2>
+            <p class="muted">Firefox searches for go/name unless it knows go is an address. Tell it once.</p>
+          </div>
+          <ol class="steps">
+            <li>Open a new tab, type <code>about:config</code> and press Enter. Click <strong>Accept the Risk and Continue</strong>.</li>
+            <li>
+              Paste <code>browser.fixup.domainwhitelist.go</code> into the search box.
+              <button id="copy-pref" class="small">Copy</button>
+            </li>
+            <li>Choose <strong>Boolean</strong> and click <strong>+</strong>. It should say <strong>true</strong>.</li>
+          </ol>
+          <div class="actions">
+            <button id="firefox-done" class="primary">I've done this</button>
+          </div>
+          <p class="hint">Until then, type <code>go</code>, a space, then the name.</p>
+        </section>
       </section>
     </main>
 

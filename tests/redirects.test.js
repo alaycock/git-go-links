@@ -40,8 +40,6 @@ run(async () => {
   await go("http://go/docs/setup?x=1", "https://example.test/docs/setup?x=1");
   await go("http://go/team/design", "https://example.test/teams/design/members");
   await go("http://go/user/alaycock", "https://example.test/alaycock?tab=repos");
-  await go("https://www.google.com/search?q=go%2Fteam%2Fdesign", "https://example.test/teams/design/members");
-  await go("https://www.google.com/search?q=go%2Fgh&sourceid=chrome", "https://example.test/github");
 
   // A link added on GitHub works at once: a miss forces a sync.
   links = { ...links, fresh: "https://example.test/fresh" };
@@ -63,5 +61,15 @@ run(async () => {
   check("miss page offers to add it", await page.isVisible("#add"));
 
   await go("http://go/", /options\.html$/);
+
+  // Updating replaces rules older versions added, like 1.0's Google search rule.
+  const rules = await sw.evaluate(async () => {
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      addRules: [{ id: 2, priority: 1, action: { type: "block" }, condition: { urlFilter: "old-rule", resourceTypes: ["main_frame"] } }],
+    });
+    await setup();
+    return (await chrome.declarativeNetRequest.getDynamicRules()).map((rule) => rule.condition.regexFilter ?? rule.condition.urlFilter);
+  });
+  check("setup leaves only the go/ rule", JSON.stringify(rules) === JSON.stringify(["^https?://go/(.*)$"]), JSON.stringify(rules));
   await ctx.close();
 });
