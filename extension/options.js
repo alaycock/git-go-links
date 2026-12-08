@@ -8,8 +8,20 @@ const origins = api.runtime.getManifest().host_permissions;
 const IS_FIREFOX = location.protocol === "moz-extension:";
 const SEARCH_ORIGINS = api.runtime.getManifest().optional_host_permissions ?? [];
 const FIREFOX_PREF = "browser.fixup.domainwhitelist.go";
-const EDIT_ICON =
-  '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+// The pencil icon, built with DOM calls; Firefox's add-on review flags any innerHTML.
+function editIcon() {
+  const SVG = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of ["M12 20h9", "M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"]) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
 
 $("create").href = "https://github.com/new?name=go-links&visibility=private&description=Links%20for%20Git%20Go%20Links";
 $("install").href = $("install-more").href = `https://github.com/apps/${GITHUB_APP.slug}/installations/new`;
@@ -117,7 +129,7 @@ function listRow(item) {
       cell.className = "row-actions";
       const edit = document.createElement("button");
       edit.className = "ghost icon-button";
-      edit.innerHTML = EDIT_ICON;
+      edit.append(editIcon());
       edit.setAttribute("aria-label", `Edit go/${item.name}`);
       edit.title = item.group ? "Edit description" : "Edit";
       edit.addEventListener("click", () => openDialog(item));
