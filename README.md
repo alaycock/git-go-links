@@ -41,7 +41,7 @@ Add, change, or remove links from the extension, or edit the file on GitHub. Nam
 
 - `go/name` opens the link.
 - `go/` opens the links page, where you can search every link by name, description or URL. Press `/` to jump to the search box.
-- If you mistype a name, the page for it suggests close names.
+- If you open a name that doesn't exist, the page suggests the five closest names.
 - To add a link, open a name that doesn't exist yet, click **New link** on the links page, or click the toolbar button to start from the page you're on.
 - To change or delete a link, click the pencil next to it on the links page. To rename one, add the new name and delete the old.
 - Every change is committed straight to the links repo's default branch as you, so you need write access to the repo.

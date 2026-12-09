@@ -106,15 +106,21 @@ run(async () => {
   await page.locator("#heading", { hasText: "No go link" }).waitFor();
   check("miss page offers to add it", await page.isVisible("#add"));
   check("a miss outside groups lists nothing", !(await page.isVisible("#group")));
-  check("a miss with no close names suggests nothing", !(await page.isVisible("#did-you-mean")));
+  check("a miss with nothing close still suggests names", await page.isVisible("#did-you-mean"));
   const icon = await page.evaluate(() => fetch(document.querySelector('link[rel="icon"]').href).then((r) => r.ok));
   check("pages have a favicon", icon);
 
   await go("http://go/compaer/abc", /go\.html#compaer\/abc$/);
   await page.locator("#heading", { hasText: "No go link" }).waitFor();
-  const suggested = await page.textContent("#did-you-mean");
-  check("a typo suggests the close name with what followed it", suggested === "Did you mean go/compare/abc?", suggested);
+  const suggested = await page.$$eval("#did-you-mean a", (links) => links.map((a) => a.textContent));
+  check("a typo suggests the close name first, with what followed it", suggested[0] === "go/compare/abc" && suggested.length === 5, JSON.stringify(suggested));
   if (shots) await page.screenshot({ path: `${shots}/did-you-mean.png`, fullPage: true });
+  await go("http://go/ai", /go\.html#ai$/);
+  await page.locator("#heading", { hasText: "No go link" }).waitFor();
+  const started = await page.$$eval("#did-you-mean a", (links) => links.map((a) => a.textContent));
+  check("names that start with a miss come first", started[0] === "go/ai-platform" && started.every((s) => s.startsWith("go/ai-platform")), JSON.stringify(started));
+  await go("http://go/compaer/abc", /go\.html#compaer\/abc$/);
+  await page.locator("#heading", { hasText: "No go link" }).waitFor();
   await page.click("#did-you-mean a");
   await page.waitForURL("https://example.test/compare/main...abc", { timeout: 5000 }).catch(() => {});
   check("clicking the suggestion opens it", page.url() === "https://example.test/compare/main...abc", page.url());

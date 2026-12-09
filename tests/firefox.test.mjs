@@ -154,8 +154,8 @@ try {
   check("miss page offers to add it", await evaluate(`!document.getElementById("add").hidden`));
   await go("http://go/comapre/abc", /go\.html#comapre\/abc$/);
   await sleep(1500);
-  const suggested = await evaluate(`document.getElementById("did-you-mean").textContent`);
-  check("a typo suggests the close name", suggested === "Did you mean go/compare/abc?", suggested);
+  const suggested = await evaluate(`document.querySelector("#did-you-mean a")?.textContent`);
+  check("a typo suggests the close name first", suggested === "go/compare/abc", suggested);
   await go("http://go/nope", /go\.html#nope$/);
   await sleep(1500);
   // Adding a link reaches real GitHub, which rejects the fake token.

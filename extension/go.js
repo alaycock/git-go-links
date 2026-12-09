@@ -46,8 +46,10 @@ async function open() {
   $("did-you-mean").append(
     ...close.flatMap((name, i) => {
       const link = document.createElement("a");
-      link.href = `go.html#${encodeURI(name + found.suffix)}`;
-      link.textContent = `go/${name}${found.suffix}`;
+      // What followed the name only means something to a link.
+      const target = found.links[name] ? name + found.suffix : name;
+      link.href = `go.html#${encodeURI(target)}`;
+      link.textContent = `go/${target}`;
       return [i === 0 ? "" : i === close.length - 1 ? " or " : ", ", link];
     }),
     "?",
@@ -149,20 +151,21 @@ function withParts(url, suffix) {
   return withSuffix(url.replace(/\{(\d+)(?::[^}]*)?\}/g, (_, n) => values[n]), end);
 }
 
-// Names close to a missing one, closest first, for "Did you mean". Counts a swapped pair of letters as one typo.
+// The five names most like a missing one, best first, so there's always something to try. Ranks by how many
+// typos the missing name is from the closest part of each name, so "dashbord" finds "gcp-dashboards", then
+// prefers names that start with it, then names closest as a whole. A swapped pair of letters is one typo.
 function similarNames(names, name) {
-  const limit = name.length <= 3 ? 1 : name.length <= 7 ? 2 : 3;
   return names
-    .map((other) => ({ other, distance: typos(name, other) }))
-    .filter(({ distance }) => distance <= limit)
-    .sort((a, b) => a.distance - b.distance || a.other.localeCompare(b.other))
+    .map((other) => ({ other, part: typos(name, other, true), start: other.startsWith(name) ? 0 : 1, whole: typos(name, other) }))
+    .sort((a, b) => a.part - b.part || a.start - b.start || a.whole - b.whole || a.other.localeCompare(b.other))
     .slice(0, 5)
     .map(({ other }) => other);
 }
 
-function typos(a, b) {
+// Typos between a and b; with `anywhere`, between a and the closest stretch of b.
+function typos(a, b, anywhere = false) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let j = 1; j <= b.length; j++) d[0][j] = anywhere ? 0 : j;
   for (let i = 1; i <= a.length; i++) {
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
@@ -170,5 +173,5 @@ function typos(a, b) {
       if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
     }
   }
-  return d[a.length][b.length];
+  return anywhere ? Math.min(...d[a.length]) : d[a.length][b.length];
 }
