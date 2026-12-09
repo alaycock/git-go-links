@@ -302,8 +302,40 @@ $("sign-out").addEventListener("click", async () => {
   render();
 });
 
+// GitHub's page for entering the code, opened beside this one so the code stays in view.
+let githubWindow = null;
+
+async function openBeside(url) {
+  try {
+    const current = await api.windows.getCurrent();
+    const size = { url, type: "popup", width: 480, height: Math.min(760, current.height) };
+    const place = { left: Math.max(current.left, current.left + current.width - 520), top: current.top + 60 };
+    // Chrome refuses a position it thinks is mostly off-screen, so fall back to letting it choose.
+    const opened = await api.windows.create({ ...size, ...place }).catch(() => api.windows.create(size));
+    githubWindow = opened.id;
+  } catch {
+    // Firefox for Android has no windows, only tabs.
+    api.tabs.create({ url });
+  }
+}
+
+$("verify").addEventListener("click", (event) => {
+  event.preventDefault();
+  openBeside($("verify").href);
+});
+
 // GitHub's device flow: show a code, the person enters it on GitHub, and we poll for the token.
 async function deviceFlow() {
+  try {
+    return await pollDeviceFlow();
+  } finally {
+    // Done with GitHub's page, whether approved or not.
+    if (githubWindow !== null) api.windows.remove(githubWindow).catch(() => {});
+    githubWindow = null;
+  }
+}
+
+async function pollDeviceFlow() {
   const device = await oauthPost("/login/device/code", {});
   if (device.error) throw new Error(`GitHub sign-in failed: ${device.error_description ?? device.error}`);
 
@@ -311,7 +343,7 @@ async function deviceFlow() {
   $("verify").href = device.verification_uri;
   $("device").hidden = false;
   await navigator.clipboard.writeText(device.user_code).catch(() => {});
-  api.tabs.create({ url: device.verification_uri });
+  openBeside(device.verification_uri);
 
   let wait = device.interval * 1000;
   const deadline = Date.now() + device.expires_in * 1000;

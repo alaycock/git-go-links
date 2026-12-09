@@ -20,6 +20,8 @@ run(async () => {
   let access = "ghu_0";
   let refresh = "ghr_0";
   const refreshes = [];
+  // Sign-in waits for this, as GitHub waits for you to enter the code.
+  let approved = false;
   await ctx.route("https://github.com/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/login/device/code") {
@@ -35,6 +37,7 @@ run(async () => {
         refresh = `ghr_${refreshes.length}`;
         return route.fulfill({ json: { access_token: access, refresh_token: refresh, expires_in: 28800, refresh_token_expires_in: 15897600, token_type: "bearer" } });
       }
+      if (!approved) return route.fulfill({ json: { error: "authorization_pending" } });
       polls.push(body.get("grant_type"));
       if (polls.length <= 2) return route.fulfill({ json: { error: "authorization_pending" } });
       if (polls.length === 3) return route.fulfill({ json: { error: "slow_down", interval: 0 } });
@@ -109,9 +112,15 @@ run(async () => {
   await page.click("#sign-in");
   const opened = await githubTab;
   check("opens GitHub's device page", decodeURIComponent(opened.url()).includes("login/device"), opened.url());
+  const popups = () => sw.evaluate(async () => (await chrome.windows.getAll({ populate: true })).filter((w) => w.type === "popup").map((w) => w.tabs[0]?.pendingUrl ?? w.tabs[0]?.url));
+  const during = await popups();
+  check("GitHub's page opens in its own window", during.length === 1 && decodeURIComponent(during[0]).includes("login/device"), JSON.stringify(during));
+  approved = true;
   check("shows the code", (await page.textContent("#user-code")) === "WXYZ-1234");
   await shoot(page, "settings-device");
   await page.locator("#login", { hasText: "alaycock" }).waitFor({ timeout: 10000 });
+  await page.waitForTimeout(200);
+  check("GitHub's window closes once approved", (await popups()).length === 0);
   check("signed in after polling", polls.length === 4 && polls.every((g) => g === "urn:ietf:params:oauth:grant-type:device_code"), `${polls.length} polls`);
   const stored = (await sw.evaluate(() => chrome.storage.local.get("auth"))).auth;
   const hours = (stored.expiresAt - Date.now()) / 3600e3;
