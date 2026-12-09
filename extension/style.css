@@ -515,8 +515,40 @@ table.links-table td {
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.add-open {
-  margin: 12px 0 0;
+/* The add form on group pages shows and hides under its title. */
+details.add > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+details.add > summary::-webkit-details-marker {
+  display: none;
+}
+details.add > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details.add[open] > summary::before {
+  transform: rotate(45deg);
+}
+details.add > summary h2 {
+  margin: 0;
+}
+details.add[open] > summary {
+  margin-bottom: 16px;
+}
+details.add {
+  padding-top: 14px;
+}
+details.add:not([open]) {
+  padding-bottom: 14px;
 }
 table.links-table td.row-actions {
   padding: 2px 12px 2px 0;
