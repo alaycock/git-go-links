@@ -1,5 +1,5 @@
 // Redirects, variables, sync with ETags, and keeping the last good links.
-const { launch, check, run } = require("./helpers");
+const { launch, check, run, shots } = require("./helpers");
 
 run(async () => {
   const { ctx, sw } = await launch();
@@ -65,7 +65,11 @@ run(async () => {
   const tree = JSON.stringify(await groupRows());
   check("group lists everything as a tree", tree === '["0:docs","0:infra/","1:grafana","1:logs","0:slack","0:tools/notebook"]', tree);
   check("group page shows its description", (await page.textContent("#heading")) === "go/ai-platform" && (await page.textContent("#subheading")) === "Links for the AI platform team", await page.textContent("#subheading"));
-  check("group page offers to add inside it", (await page.isVisible("#add")) && (await page.inputValue("#name")) === "ai-platform/");
+  check("group page folds the add form away", !(await page.isVisible("#add")) && (await page.textContent("#add-open")) === "Add a link to go/ai-platform");
+  if (shots) await page.screenshot({ path: `${shots}/group-page.png`, fullPage: true });
+  await page.click("#add-open");
+  check("group page offers to add inside it", (await page.isVisible("#add")) && !(await page.isVisible("#add-open")) && (await page.inputValue("#name")) === "ai-platform/");
+  if (shots) await page.screenshot({ path: `${shots}/group-page-adding.png`, fullPage: true });
   check("group rows open links and groups", (await page.getAttribute("#group-links tbody tr:nth-child(1) a", "href")) === "https://example.test/ai/docs/" && (await page.getAttribute("#group-links tbody tr:nth-child(2) a", "href")) === "go.html#ai-platform/infra");
   await page.click("#group-links tbody tr:nth-child(2) a");
   await page.locator("#heading", { hasText: "go/ai-platform/infra" }).waitFor({ timeout: 5000 }).catch(() => {});

@@ -124,7 +124,7 @@ a:hover {
 
 /* Layout */
 .page {
-  max-width: 760px;
+  max-width: 1120px;
   margin: 32px auto 64px;
   padding: 0 16px;
 }
@@ -494,6 +494,29 @@ table.links-table td {
 .opens .url {
   flex: 1 1 0;
   min-width: 0;
+}
+/* Group and miss pages list fewer links, so names, descriptions and URLs wrap instead of cutting off. */
+.page table.links-table th.name {
+  width: 22%;
+}
+.page td.name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.page .opens {
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 0;
+}
+.page .opens > span,
+.page .opens .description {
+  flex: 0 1 auto;
+  max-width: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.add-open {
+  margin: 12px 0 0;
 }
 table.links-table td.row-actions {
   padding: 2px 12px 2px 0;

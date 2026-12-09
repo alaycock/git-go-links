@@ -30,11 +30,11 @@ async function open() {
     $("subheading").textContent = description;
     $("subheading").hidden = !description;
     showGroup(found, found.group, "");
-    // Below the list, adding starts the name inside the group.
-    $("add").before($("group"));
-    $("add-title").textContent = `Add a link to go/${found.group}`;
+    // The list comes first; adding folds away below it and starts the name inside the group.
+    $("add-open-row").before($("group"));
+    $("add-title").textContent = $("add-open").textContent = `Add a link to go/${found.group}`;
     $("name").value = `${found.group}/`;
-    $("add").hidden = !config;
+    $("add-open-row").hidden = !config;
     document.body.hidden = false;
     return;
   }
@@ -50,6 +50,12 @@ async function open() {
 }
 
 $("guide").href = GUIDE_LINKS.install.url;
+
+$("add-open").addEventListener("click", () => {
+  $("add-open-row").hidden = true;
+  $("add").hidden = false;
+  $("url").focus();
+});
 
 $("add-form").addEventListener("submit", async (event) => {
   event.preventDefault();
