@@ -1,6 +1,5 @@
-// Sign-in with the device flow, choosing a repo, starter files, and signing out.
+// Sign-in with the device flow, renewing the token, choosing a repo, starter files, and signing out.
 const { launch, check, run, shots } = require("./helpers");
-const TOKEN = "ghu_test";
 
 run(async () => {
   const { ctx, sw, id } = await launch();
@@ -16,7 +15,11 @@ run(async () => {
   };
   const puts = [];
   let n = 0;
+  // GitHub's tokens: one live access token, and a single-use refresh token that rotates both.
   let tokenValid = true;
+  let access = "ghu_0";
+  let refresh = "ghr_0";
+  const refreshes = [];
   await ctx.route("https://github.com/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/login/device/code") {
@@ -25,10 +28,17 @@ run(async () => {
     }
     if (url.pathname === "/login/oauth/access_token") {
       const body = new URLSearchParams(route.request().postData());
+      if (body.get("grant_type") === "refresh_token") {
+        refreshes.push(Object.fromEntries(body));
+        if (!tokenValid || body.get("refresh_token") !== refresh) return route.fulfill({ json: { error: "bad_refresh_token" } });
+        access = `ghu_${refreshes.length}`;
+        refresh = `ghr_${refreshes.length}`;
+        return route.fulfill({ json: { access_token: access, refresh_token: refresh, expires_in: 28800, refresh_token_expires_in: 15897600, token_type: "bearer" } });
+      }
       polls.push(body.get("grant_type"));
       if (polls.length <= 2) return route.fulfill({ json: { error: "authorization_pending" } });
       if (polls.length === 3) return route.fulfill({ json: { error: "slow_down", interval: 0 } });
-      return route.fulfill({ json: { access_token: TOKEN, token_type: "bearer" } });
+      return route.fulfill({ json: { access_token: access, refresh_token: refresh, expires_in: 28800, refresh_token_expires_in: 15897600, token_type: "bearer" } });
     }
     route.fulfill({ status: 200, body: `github page ${url.pathname}` });
   });
@@ -36,7 +46,7 @@ run(async () => {
     const req = route.request();
     const url = new URL(req.url());
     const h = req.headers();
-    if (!tokenValid || h.authorization !== `Bearer ${TOKEN}`) return route.fulfill({ status: 401, json: { message: "Bad credentials" } });
+    if (!tokenValid || h.authorization !== `Bearer ${access}`) return route.fulfill({ status: 401, json: { message: "Bad credentials" } });
     const p = url.pathname;
     if (p === "/user") return route.fulfill({ json: { login: "alaycock" } });
     if (p === "/user/installations") return route.fulfill({ json: { installations } });
@@ -103,6 +113,9 @@ run(async () => {
   await shoot(page, "settings-device");
   await page.locator("#login", { hasText: "alaycock" }).waitFor({ timeout: 10000 });
   check("signed in after polling", polls.length === 4 && polls.every((g) => g === "urn:ietf:params:oauth:grant-type:device_code"), `${polls.length} polls`);
+  const stored = (await sw.evaluate(() => chrome.storage.local.get("auth"))).auth;
+  const hours = (stored.expiresAt - Date.now()) / 3600e3;
+  check("sign-in keeps the refresh token and expiry", stored.refreshToken === "ghr_0" && hours > 7.9 && hours <= 8, JSON.stringify({ ...stored, hours }));
   await page.waitForTimeout(300);
   check("no repos: shows the choose button, hides the picker", (await page.isVisible("#install")) && !(await page.isVisible("#repo")));
   await page.click("#refresh");
@@ -195,6 +208,30 @@ run(async () => {
   await page.locator("#status", { hasText: "Syncing alaycock/fresh" }).waitFor({ timeout: 10000 });
   const added = puts.slice(beforeFresh).map((p) => `${p.repo}:${p.path}`).join(",");
   check("near-empty repo gets links.json only", added === "alaycock/fresh:links.json", added);
+
+  // A token about to expire renews before use, without the client secret.
+  await sw.evaluate(async () => {
+    const { auth } = await chrome.storage.local.get("auth");
+    await chrome.storage.local.set({ auth: { ...auth, expiresAt: Date.now() + 60e3 }, etag: null });
+  });
+  let synced = await sw.evaluate(() => sync());
+  let auth = (await sw.evaluate(() => chrome.storage.local.get("auth"))).auth;
+  check("expiring token renews before syncing", !synced.error && refreshes.length === 1 && auth.token === "ghu_1" && auth.refreshToken === "ghr_1" && auth.login === "alaycock", JSON.stringify({ synced, auth }));
+  check("renewal sends no client secret", refreshes[0].refresh_token === "ghr_0" && !("client_secret" in refreshes[0]) && !!refreshes[0].client_id, JSON.stringify(refreshes[0]));
+
+  // A token GitHub rejects early renews, then the request is retried.
+  access = "ghu_revoked";
+  synced = await sw.evaluate(async () => { await chrome.storage.local.set({ etag: null }); return sync(); });
+  auth = (await sw.evaluate(() => chrome.storage.local.get("auth"))).auth;
+  check("rejected token renews and retries", !synced.error && refreshes.length === 2 && auth.token === "ghu_2", JSON.stringify({ synced, auth }));
+
+  // The settings page and background renewing at once spend the refresh token only once.
+  await sw.evaluate(async () => {
+    const { auth } = await chrome.storage.local.get("auth");
+    await chrome.storage.local.set({ auth: { ...auth, expiresAt: Date.now() }, etag: null });
+  });
+  const [fromPage, fromBackground] = await Promise.all([page.evaluate(() => github("/user")), sw.evaluate(() => sync())]);
+  check("renewing at once uses the refresh token once", refreshes.length === 3 && fromPage.login === "alaycock" && !fromBackground.error, JSON.stringify({ refreshes: refreshes.length, fromBackground }));
 
   // A revoked sign-in says so.
   tokenValid = false;

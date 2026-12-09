@@ -254,9 +254,14 @@ $("sign-in").addEventListener("click", async () => {
   if (!(await api.permissions.request({ origins }))) return say("Git Go Links can't work without that access.", "error");
   $("sign-in").disabled = true;
   try {
-    const token = await deviceFlow();
-    const { login } = await github(token, "/user");
-    await api.storage.local.set({ auth: { token, login } });
+    await api.storage.local.set({ auth: tokenFields(await deviceFlow()) });
+    // Stay signed out unless GitHub also says who signed in.
+    const { login } = await github("/user").catch(async (e) => {
+      await api.storage.local.remove("auth");
+      throw e;
+    });
+    const { auth } = await api.storage.local.get("auth");
+    await api.storage.local.set({ auth: { ...auth, login } });
     say("");
     render();
   } catch (e) {
@@ -275,17 +280,7 @@ $("sign-out").addEventListener("click", async () => {
 
 // GitHub's device flow: show a code, the person enters it on GitHub, and we poll for the token.
 async function deviceFlow() {
-  const post = async (url, body) => {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { Accept: "application/json" },
-      body: new URLSearchParams({ client_id: GITHUB_APP.clientId, ...body }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok && !data.error) throw new Error(`GitHub sign-in failed: GitHub returned ${res.status}`);
-    return data;
-  };
-  const device = await post("https://github.com/login/device/code", {});
+  const device = await oauthPost("/login/device/code", {});
   if (device.error) throw new Error(`GitHub sign-in failed: ${device.error_description ?? device.error}`);
 
   $("user-code").textContent = device.user_code;
@@ -298,11 +293,11 @@ async function deviceFlow() {
   const deadline = Date.now() + device.expires_in * 1000;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, wait));
-    const result = await post("https://github.com/login/oauth/access_token", {
+    const result = await oauthPost("/login/oauth/access_token", {
       device_code: device.device_code,
       grant_type: "urn:ietf:params:oauth:grant-type:device_code",
     });
-    if (result.access_token) return result.access_token;
+    if (result.access_token) return result;
     if (result.error === "slow_down") wait = (result.interval ?? wait / 1000 + 5) * 1000;
     else if (result.error !== "authorization_pending") {
       throw new Error(`GitHub sign-in failed: ${result.error_description ?? result.error}`);
@@ -318,12 +313,12 @@ function loadRepos() {
 }
 
 async function listRepos() {
-  const { auth, config } = await api.storage.local.get(["auth", "config"]);
+  const { config } = await api.storage.local.get("config");
   try {
-    const installations = await allPages(auth.token, "/user/installations", "installations");
+    const installations = await allPages("/user/installations", "installations");
     const repos = [];
     for (const { id } of installations) {
-      repos.push(...(await allPages(auth.token, `/user/installations/${id}/repositories`, "repositories")));
+      repos.push(...(await allPages(`/user/installations/${id}/repositories`, "repositories")));
     }
     repos.sort((a, b) => a.full_name.localeCompare(b.full_name));
 
@@ -347,10 +342,10 @@ async function listRepos() {
 }
 
 // GitHub returns at most 100 items a page, so keep asking until a page comes back short.
-async function allPages(token, path, key) {
+async function allPages(path, key) {
   const items = [];
   for (let page = 1; ; page++) {
-    const batch = (await github(token, `${path}?per_page=100&page=${page}`))[key];
+    const batch = (await github(`${path}?per_page=100&page=${page}`))[key];
     items.push(...batch);
     if (batch.length < 100) return items;
   }
@@ -360,7 +355,6 @@ async function allPages(token, path, key) {
 let pendingRepo = null;
 
 $("use").addEventListener("click", async () => {
-  const { auth } = await api.storage.local.get("auth");
   const option = $("repo").selectedOptions[0];
   const repo = option.value;
   const branch = option.dataset.branch;
@@ -368,7 +362,7 @@ $("use").addEventListener("click", async () => {
   $("use").disabled = true;
   say(`Checking ${repo}…`);
   try {
-    const found = await inspectRepo(auth.token, repo, branch);
+    const found = await inspectRepo(repo, branch);
     if (found.hasLinks) return await useRepo(repo, branch);
     say("");
     pendingRepo = { repo, branch, ...found };
@@ -415,11 +409,10 @@ $("repo").addEventListener("change", hideConfirm);
 $("confirm-yes").addEventListener("click", async () => {
   const pending = pendingRepo;
   if (!pending) return;
-  const { auth } = await api.storage.local.get("auth");
   $("confirm-yes").disabled = true;
   say(`Setting up ${pending.repo}…`);
   try {
-    await addStarterFiles(auth.token, pending);
+    await addStarterFiles(pending);
     hideConfirm();
     await useRepo(pending.repo, pending.branch);
   } catch (e) {
@@ -441,13 +434,13 @@ async function useRepo(repo, branch) {
 const STARTER_SAFE = /^(readme|license|licence|copying)(\.[\w.-]+)?$|^\.git(ignore|attributes)$/i;
 
 // Looks at the top of the repo: whether it has links.json, a README, and anything beyond starter files.
-async function inspectRepo(token, repo, branch) {
+async function inspectRepo(repo, branch) {
   // A brand-new repo has no branch yet; the first commit creates the default one.
-  const hasBranch = await githubFetch(token, `/repos/${repo}/branches/${encodeURIComponent(branch)}`).then(
+  const hasBranch = await githubFetch(`/repos/${repo}/branches/${encodeURIComponent(branch)}`).then(
     () => true,
     (e) => (e.status === 404 ? false : Promise.reject(e)),
   );
-  const root = hasBranch ? await github(token, `/repos/${repo}/contents/?ref=${encodeURIComponent(branch)}`) : [];
+  const root = hasBranch ? await github(`/repos/${repo}/contents/?ref=${encodeURIComponent(branch)}`) : [];
   const has = (name) => root.some((item) => item.type === "file" && item.name === name);
   return {
     hasBranch,
@@ -458,9 +451,9 @@ async function inspectRepo(token, repo, branch) {
 }
 
 // Adds links.json with starter links, plus a README if the repo has none.
-async function addStarterFiles(token, { repo, branch, hasBranch, hasReadme }) {
+async function addStarterFiles({ repo, branch, hasBranch, hasReadme }) {
   const add = (path, text) =>
-    putFile(token, repo, { path, text, branch: hasBranch ? branch : undefined, message: `Add ${path}` });
+    putFile(repo, { path, text, branch: hasBranch ? branch : undefined, message: `Add ${path}` });
   const starter = {
     ...GUIDE_LINKS,
     links: { url: `https://github.com/${repo}/blob/${branch}/links.json`, description: "Add, change or remove go links" },

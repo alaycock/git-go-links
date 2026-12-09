@@ -84,7 +84,6 @@ async function fetchLinks() {
 
   try {
     const res = await githubFetch(
-      auth.token,
       `/repos/${config.repo}/contents/${config.path}?ref=${encodeURIComponent(config.branch)}`,
       { headers: { Accept: "application/vnd.github.raw+json", ...(etag && { "If-None-Match": etag }) } },
     );
@@ -233,7 +232,6 @@ async function changeLinks(edit) {
   let lastSha;
   for (let attempt = 0; attempt < 3; attempt++) {
     const file = await github(
-      auth.token,
       `/repos/${config.repo}/contents/${config.path}?ref=${encodeURIComponent(config.branch)}`,
     );
     const text = decodeContent(file.content);
@@ -242,7 +240,7 @@ async function changeLinks(edit) {
     const message = edit(data);
     if (!message) return;
     try {
-      await putFile(auth.token, config.repo, {
+      await putFile(config.repo, {
         path: config.path,
         text: `${JSON.stringify(data, null, 2)}\n`,
         sha: file.sha,
