@@ -33,6 +33,10 @@
 
     <main class="content">
       <p id="status" class="notice" role="status"></p>
+      <div id="reauth" class="notice reauth" data-tone="error" role="alert" hidden>
+        <p>Your GitHub sign-in expired, so your links stopped syncing.</p>
+        <button id="reauth-sign-in" class="primary">Sign in again</button>
+      </div>
       <p id="allow-row" hidden><button id="allow" class="primary">Allow access</button></p>
 
       <section id="view-links" hidden>
@@ -97,7 +101,7 @@
         </section>
 
         <div id="signed-in" hidden>
-          <section class="card">
+          <section id="account" class="card">
             <div class="card-head">
               <h2>GitHub account</h2>
             </div>
@@ -105,13 +109,14 @@
               <img id="avatar" class="avatar" alt="" />
               <div class="grow">
                 <p><strong id="login"></strong></p>
-                <p class="muted small">Links you add or change are committed as you.</p>
+                <p id="account-note" class="muted small"></p>
               </div>
               <button id="sign-out">Sign out</button>
+              <button id="sign-in-again" hidden>Sign in again</button>
             </div>
           </section>
 
-          <section class="card">
+          <section id="repo-card" class="card">
             <div class="card-head">
               <h2>Links repo</h2>
               <p id="current" class="muted"></p>

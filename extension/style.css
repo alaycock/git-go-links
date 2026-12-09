@@ -397,6 +397,12 @@ button:disabled {
   background: var(--success-bg);
   border-color: var(--success-border);
 }
+.reauth:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .notice[data-tone="error"] {
   color: var(--error-text);
   background: var(--error-bg);

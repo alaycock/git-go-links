@@ -127,8 +127,8 @@ try {
   await evaluate(`location.reload()`).catch(() => {});
   await sleep(1000);
   check("settings show signed in", (await text("login")) === "tester", await text("login"));
-  const repos = await waitText("status", (t) => t.includes("Sign in again"));
-  check("repo list reports the bad sign-in", repos.includes("Sign in again"), repos);
+  const banner = await waitText("reauth", (t) => t.includes("expired"));
+  check("a rejected sign-in offers to sign in again", banner.includes("Sign in again") && (await visible("sign-in-again")) && !(await visible("sign-out")), banner);
   const synced = await evaluate(`browser.runtime.sendMessage({ type: "sync" }).then((s) => s.error)`);
   check("background sync loads shared GitHub code", synced?.includes("Sign in again"), synced);
 

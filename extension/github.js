@@ -34,21 +34,28 @@ function tokenFields(reply) {
   };
 }
 
+// Marks the sign-in expired, so the settings page offers to sign in again, and returns the error to throw.
+async function signInExpired(auth) {
+  if (auth && !auth.expired) await api.storage.local.set({ auth: { ...auth, expired: true } });
+  return new GitHubError(EXPIRED, 401);
+}
+
 // Returns the stored token, renewing it when it's about to expire or GitHub just rejected it.
 // Each refresh token works once, so a lock stops the settings page and background renewing together.
 function accessToken(rejected) {
   return navigator.locks.request("github-token", async () => {
     const { auth } = await api.storage.local.get("auth");
     if (!auth?.token) throw new GitHubError(EXPIRED, 401);
+    if (auth.expired) throw await signInExpired(auth);
     const due = auth.expiresAt && Date.now() > auth.expiresAt - RENEW_EARLY_MS;
     if (!due && auth.token !== rejected) return auth.token;
-    if (!auth.refreshToken) throw new GitHubError(EXPIRED, 401);
+    if (!auth.refreshToken) throw await signInExpired(auth);
     // Device-flow tokens renew without the client secret.
     const reply = await oauthPost("/login/oauth/access_token", {
       grant_type: "refresh_token",
       refresh_token: auth.refreshToken,
     });
-    if (!reply.access_token) throw new GitHubError(EXPIRED, 401);
+    if (!reply.access_token) throw await signInExpired(auth);
     await api.storage.local.set({ auth: { ...auth, ...tokenFields(reply) } });
     return reply.access_token;
   });
@@ -71,7 +78,9 @@ async function githubFetch(path, init = {}) {
   let res = await send(token);
   if (res.status === 401) res = await send(await accessToken(token));
   if (res.ok || res.status === 304) return res;
-  if (res.status === 401) throw new GitHubError(EXPIRED, 401);
+  if (res.status === 401) {
+    throw await navigator.locks.request("github-token", async () => signInExpired((await api.storage.local.get("auth")).auth));
+  }
   const { message } = await res.json().catch(() => ({}));
   throw new GitHubError(`GitHub returned ${res.status}${message ? `: ${message}` : ""}`, res.status);
 }

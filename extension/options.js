@@ -33,18 +33,13 @@ window.addEventListener("focus", () => $("signed-in").hidden || loadRepos());
 window.addEventListener("hashchange", showView);
 api.storage.onChanged.addListener((changes) => {
   if (changes.links || changes.groups || changes.config) renderLinks();
-  if (changes.status || changes.config) showStatus();
+  if (changes.status || changes.config || changes.auth) showStatus();
+  if (changes.auth) renderAccount();
 });
 
 async function render() {
-  const { auth, config } = await api.storage.local.get(["auth", "config"]);
-  $("signed-out").hidden = !!auth;
-  $("signed-in").hidden = !auth;
-  if (auth) {
-    $("login").textContent = auth.login;
-    $("avatar").src = `https://github.com/${encodeURIComponent(auth.login)}.png?size=80`;
-    loadRepos();
-  }
+  const { config } = await api.storage.local.get("config");
+  renderAccount();
   showView();
   renderLinks();
   showStatus();
@@ -58,6 +53,27 @@ async function render() {
     history.replaceState(null, "", location.pathname + "#links");
     openDialog({ url });
   }
+}
+
+// An expired sign-in keeps the account and repo, and offers to sign in again instead of signing out.
+async function renderAccount() {
+  const { auth } = await api.storage.local.get("auth");
+  const expired = !!auth?.expired;
+  $("signed-out").hidden = !!auth;
+  $("signed-in").hidden = !auth;
+  $("reauth").hidden = !expired;
+  $("sign-out").hidden = expired;
+  $("sign-in-again").hidden = !expired;
+  $("repo-card").hidden = expired;
+  $("account-note").textContent = expired
+    ? "Your sign-in expired. Sign in again to keep your links syncing."
+    : "Links you add or change are committed as you.";
+  // Earlier messages, like "Your links are ready", no longer hold.
+  if (expired) say("");
+  if (!auth) return;
+  $("login").textContent = auth.login;
+  $("avatar").src = `https://github.com/${encodeURIComponent(auth.login)}.png?size=80`;
+  if (!expired) loadRepos();
 }
 
 // Shows #links or #settings; before a repo is chosen, settings is the only useful view.
@@ -249,28 +265,36 @@ for (const id of ["refresh", "refresh-more"]) {
   });
 }
 
-$("sign-in").addEventListener("click", async () => {
+const SIGN_IN_BUTTONS = ["sign-in", "sign-in-again", "reauth-sign-in"];
+for (const id of SIGN_IN_BUTTONS) $(id).addEventListener("click", signIn);
+
+async function signIn() {
   // Must run before any await, or Firefox refuses to show the prompt.
-  if (!(await api.permissions.request({ origins }))) return say("Git Go Links can't work without that access.", "error");
-  $("sign-in").disabled = true;
+  const allowed = api.permissions.request({ origins });
+  if (location.hash !== "#settings") location.hash = "settings";
+  if (!(await allowed)) return say("Git Go Links can't work without that access.", "error");
+  for (const id of SIGN_IN_BUTTONS) $(id).disabled = true;
+  // Show the code in whichever account card is showing.
+  ($("signed-in").hidden ? $("signed-out") : $("account")).append($("device"));
   try {
-    await api.storage.local.set({ auth: tokenFields(await deviceFlow()) });
-    // Stay signed out unless GitHub also says who signed in.
-    const { login } = await github("/user").catch(async (e) => {
-      await api.storage.local.remove("auth");
-      throw e;
+    const reply = await deviceFlow();
+    const res = await fetch("https://api.github.com/user", {
+      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${reply.access_token}` },
     });
-    const { auth } = await api.storage.local.get("auth");
-    await api.storage.local.set({ auth: { ...auth, login } });
+    if (!res.ok) throw new Error(`GitHub sign-in failed: GitHub returned ${res.status}`);
+    const { login } = await res.json();
+    await api.storage.local.set({ auth: { ...tokenFields(reply), login } });
     say("");
-    render();
+    // Signing in again picks up syncing where it stopped.
+    const { config } = await api.storage.local.get("config");
+    if (config) api.runtime.sendMessage({ type: "sync" });
   } catch (e) {
     say(e.message, "error");
   } finally {
-    $("sign-in").disabled = false;
+    for (const id of SIGN_IN_BUTTONS) $(id).disabled = false;
     $("device").hidden = true;
   }
-});
+}
 
 $("sign-out").addEventListener("click", async () => {
   await api.storage.local.remove(["auth", "config", "links", "groups", "etag", "status"]);
@@ -337,7 +361,7 @@ async function listRepos() {
     $("has-repos").hidden = repos.length === 0;
     return repos.length;
   } catch (e) {
-    say(e.message, "error");
+    sayError(e);
   }
 }
 
@@ -368,7 +392,7 @@ $("use").addEventListener("click", async () => {
     pendingRepo = { repo, branch, ...found };
     showConfirm(pendingRepo);
   } catch (e) {
-    say(e.message, "error");
+    sayError(e);
   } finally {
     $("use").disabled = false;
   }
@@ -416,7 +440,7 @@ $("confirm-yes").addEventListener("click", async () => {
     hideConfirm();
     await useRepo(pending.repo, pending.branch);
   } catch (e) {
-    say(e.message, "error");
+    sayError(e);
   } finally {
     $("confirm-yes").disabled = false;
   }
@@ -474,6 +498,11 @@ async function addStarterFiles({ repo, branch, hasBranch, hasReadme }) {
 // Whether the notice shows a sync error, which clears once a sync works again.
 let syncError = false;
 
+// The sign-in banner covers an expired sign-in, so errors saying so aren't repeated.
+function sayError(e) {
+  if (e.status !== 401) say(e.message, "error");
+}
+
 function say(text, tone = "info") {
   syncError = false;
   $("status").textContent = text;
@@ -489,7 +518,7 @@ $("sync-now").addEventListener("click", async () => {
 });
 
 async function showStatus() {
-  const { status = {}, config } = await api.storage.local.get(["status", "config"]);
+  const { status = {}, config, auth } = await api.storage.local.get(["status", "config", "auth"]);
   $("sync-now").hidden = !config;
   // Until a repo is chosen, the settings view already says what to do.
   const tone = !config ? "off" : status.error ? "error" : status.syncedAt ? "ok" : "off";
@@ -500,7 +529,8 @@ async function showStatus() {
     ok: `Synced ${new Date(status.syncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`,
   }[tone];
   $("sync-state").title = status.error ?? "";
-  if (config && status.error) {
+  // The sign-in banner covers an expired sign-in.
+  if (config && status.error && !auth?.expired) {
     say(status.error, "error");
     syncError = true;
   } else if (syncError) say("");

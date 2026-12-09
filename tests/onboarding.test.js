@@ -238,6 +238,29 @@ run(async () => {
   const status = await sw.evaluate(async () => { await chrome.storage.local.set({ etag: null }); return sync(); });
   check("revoked sign-in explains itself", status.error?.includes("Sign in again"), status.error);
 
+  // The settings page offers to sign in again, in place of signing out, and keeps the repo.
+  await page.locator("#reauth").waitFor();
+  await shoot(page, "settings-expired");
+  check("expired sign-in shows the banner", (await page.textContent("#reauth")).includes("stopped syncing"));
+  check("expired sign-in swaps sign out for sign in again", (await page.isVisible("#sign-in-again")) && !(await page.isVisible("#sign-out")) && !(await page.isVisible("#repo-card")));
+  check("expired sign-in doesn't repeat the error", (await page.textContent("#status")) === "", await page.textContent("#status"));
+  await page.goto(`chrome-extension://${id}/options.html#links`);
+  await page.locator("#reauth").waitFor();
+  check("banner shows on the links page too", await page.isVisible("#reauth-sign-in"));
+
+  // Signing in from the banner opens the code in settings, then syncing resumes.
+  tokenValid = true;
+  await page.click("#reauth-sign-in");
+  await page.locator("#account #user-code").waitFor();
+  check("signing in again shows the code in the account card", page.url().endsWith("#settings"), page.url());
+  await page.locator("#reauth").waitFor({ state: "hidden", timeout: 10000 });
+  await page.locator("#sign-out").waitFor();
+  auth = (await sw.evaluate(() => chrome.storage.local.get("auth"))).auth;
+  const repoKept = (await sw.evaluate(() => chrome.storage.local.get("config"))).config;
+  check("signing in again clears the expiry and keeps the repo", !auth.expired && auth.login === "alaycock" && repoKept?.repo === "alaycock/fresh", JSON.stringify({ auth, repoKept }));
+  await page.locator("#sync-text", { hasText: "Synced" }).waitFor({ timeout: 10000 });
+  check("syncing resumes", true);
+
   await page.reload();
   await page.locator("#login").waitFor();
   await page.click("#sign-out");
