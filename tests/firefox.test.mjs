@@ -136,11 +136,14 @@ try {
     gh: { url: "https://example.com/github", description: "" },
     docs: { url: "https://example.com/docs/", description: "Team docs" },
     team: { url: "https://example.com/teams/{*}/members", description: "" },
+    compare: { url: "https://example.com/compare/{1:main}...{2}", description: "" },
   } })`);
 
   await go("http://go/gh", "https://example.com/github");
   await go("http://go/docs/setup?x=1", "https://example.com/docs/setup?x=1");
   await go("http://go/team/design", "https://example.com/teams/design/members");
+  await go("http://go/compare/abc", "https://example.com/compare/main...abc");
+  await go("http://go/compare/abc/def", "https://example.com/compare/abc...def");
 
   // With search access, Firefox's searches for go/ names open the link too.
   await go("https://www.google.com/search?client=firefox-b-d&q=go%2Fgh", "https://example.com/github");
@@ -149,6 +152,12 @@ try {
   await go("http://go/nope", /go\.html#nope$/);
   await sleep(1500);
   check("miss page offers to add it", await evaluate(`!document.getElementById("add").hidden`));
+  await go("http://go/comapre/abc", /go\.html#comapre\/abc$/);
+  await sleep(1500);
+  const suggested = await evaluate(`document.getElementById("did-you-mean").textContent`);
+  check("a typo suggests the close name", suggested === "Did you mean go/compare/abc?", suggested);
+  await go("http://go/nope", /go\.html#nope$/);
+  await sleep(1500);
   // Adding a link reaches real GitHub, which rejects the fake token.
   await evaluate(`document.getElementById("url").value = "https://example.com/new"; document.getElementById("add-form").requestSubmit()`);
   let added = "";
@@ -162,7 +171,8 @@ try {
   // The links page: list, search and the edit dialog.
   await go("http://go/", /options\.html$/);
   await sleep(800);
-  check("links page lists links", (await evaluate(`document.querySelectorAll("#links tbody tr").length`)) === 3, "");
+  const listed = await evaluate(`document.querySelectorAll("#links tbody tr").length`);
+  check("links page lists links", listed === 4, String(listed));
   const shown = await evaluate(`(() => { const s = document.getElementById("search"); s.value = "team docs"; s.dispatchEvent(new Event("input")); return document.querySelectorAll("#links tbody tr").length; })()`);
   check("search filters by description", shown === 1, String(shown));
   const dialog = await evaluate(`(() => { document.querySelector('[aria-label="Edit go/docs"]').click(); return document.getElementById("link-dialog").open && document.getElementById("link-url").value; })()`);

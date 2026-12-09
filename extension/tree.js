@@ -32,7 +32,7 @@ function treeRow(item, { label = item.label, actions } = {}) {
   nameCell.className = "name";
   nameCell.style.setProperty("--depth", item.depth ?? 0);
   const open = document.createElement("a");
-  open.href = item.group ? `go.html#${item.name}` : item.url.replaceAll("{*}", "");
+  open.href = item.group ? `go.html#${item.name}` : item.url.replace(/\{(\*|\d+)(?::([^}]*))?\}/g, (_, n, fallback) => fallback ?? "");
   open.textContent = item.group ? `${label}/` : label;
   open.title = `go/${item.name}`;
   nameCell.append(open);

@@ -41,6 +41,7 @@ Add, change, or remove links from the extension, or edit the file on GitHub. Nam
 
 - `go/name` opens the link.
 - `go/` opens the links page, where you can search every link by name, description or URL. Press `/` to jump to the search box.
+- If you mistype a name, the page for it suggests close names.
 - To add a link, open a name that doesn't exist yet, click **New link** on the links page, or click the toolbar button to start from the page you're on.
 - To change or delete a link, click the pencil next to it on the links page. To rename one, add the new name and delete the old.
 - Every change is committed straight to the links repo's default branch as you, so you need write access to the repo.
@@ -94,6 +95,17 @@ To put it somewhere else, mark the spot with `{*}`:
 | `"user": "https://github.com/{*}?tab=repositories"` | `go/user/alaycock` | `https://github.com/alaycock?tab=repositories` |
 
 Every `{*}` gets the whole rest of what you typed, without the leading `/`. If you type nothing after the name, `{*}` is left empty.
+
+To take what you typed one part at a time, use `{1}`, `{2}` and so on. `{1:main}` uses `main` when you leave that part out:
+
+| Link | You type | Opens |
+|---|---|---|
+| `"compare": "https://github.com/acme/app/compare/{1:main}...{2}"` | `go/compare/abc123` | `https://github.com/acme/app/compare/main...abc123` |
+| | `go/compare/abc123/def456` | `https://github.com/acme/app/compare/abc123...def456` |
+
+- When you type fewer parts than the link has variables, the ones with a default keep it, and your parts fill the rest in order.
+- The last variable takes any extra parts, slashes included, so `go/compare/main/adam/fix` compares `main` with the `adam/fix` branch.
+- A query you type, like `?w=1`, goes on the end.
 
 ## Fork it
 

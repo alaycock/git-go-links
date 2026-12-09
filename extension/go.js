@@ -42,6 +42,17 @@ async function open() {
 
   missing = found;
   $("heading").textContent = `No go link named "${found.name}"`;
+  const close = similarNames([...Object.keys(found.groups), ...Object.keys(found.links)], found.name.toLowerCase());
+  $("did-you-mean").append(
+    ...close.flatMap((name, i) => {
+      const link = document.createElement("a");
+      link.href = `go.html#${encodeURI(name + found.suffix)}`;
+      link.textContent = `go/${name}${found.suffix}`;
+      return [i === 0 ? "" : i === close.length - 1 ? " or " : ", ", link];
+    }),
+    "?",
+  );
+  $("did-you-mean").hidden = !close.length;
   $("name").value = found.name;
   $("setup").hidden = !!config;
   $("add").hidden = !config;
@@ -109,11 +120,55 @@ function showGroup({ links, groups }, group, title) {
   $("group").hidden = false;
 }
 
-// A {*} in the link takes whatever follows the name. Without one, go/docs/setup opens
-// <docs URL>/setup, and go/docs?q=x adds q=x to its query.
+// A {*} in the link takes whatever follows the name, and {1}, {2}… take its parts one by one. Without
+// either, go/docs/setup opens <docs URL>/setup, and go/docs?q=x adds q=x to its query.
 function withSuffix(url, suffix) {
   if (url.includes("{*}")) return url.replaceAll("{*}", suffix.replace(/^\//, ""));
+  if (/\{\d+(:[^}]*)?\}/.test(url)) return withParts(url, suffix);
   if (!suffix || suffix === "/") return url;
   if (suffix.startsWith("?")) return url + (url.includes("?") ? "&" : "?") + suffix.slice(1);
   return url.replace(/\/$/, "") + suffix;
+}
+
+// Fills {1}, {2}… with the parts after the name; {1:main} falls back to main. With fewer parts than
+// variables, defaults are kept from the left so the parts fill the rest, and the last variable takes any
+// extra parts, slashes and all. A query or fragment goes on the end.
+function withParts(url, suffix) {
+  const [, path, end] = suffix.match(/^([^?#]*)(.*)$/);
+  const parts = path.split("/").filter(Boolean);
+  const variables = new Map([...url.matchAll(/\{(\d+)(?::([^}]*))?\}/g)].map((m) => [Number(m[1]), m[2]]));
+  const numbers = [...variables.keys()].sort((a, b) => a - b);
+  let skip = Math.max(0, numbers.length - parts.length);
+  const values = {};
+  for (const n of numbers) {
+    const fallback = variables.get(n);
+    if (skip && fallback !== undefined) skip--, (values[n] = fallback);
+    else values[n] = parts.shift() ?? fallback ?? "";
+  }
+  if (parts.length) values[numbers.at(-1)] += `/${parts.join("/")}`;
+  return withSuffix(url.replace(/\{(\d+)(?::[^}]*)?\}/g, (_, n) => values[n]), end);
+}
+
+// Names close to a missing one, closest first, for "Did you mean". Counts a swapped pair of letters as one typo.
+function similarNames(names, name) {
+  const limit = name.length <= 3 ? 1 : name.length <= 7 ? 2 : 3;
+  return names
+    .map((other) => ({ other, distance: typos(name, other) }))
+    .filter(({ distance }) => distance <= limit)
+    .sort((a, b) => a.distance - b.distance || a.other.localeCompare(b.other))
+    .slice(0, 5)
+    .map(({ other }) => other);
+}
+
+function typos(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
 }

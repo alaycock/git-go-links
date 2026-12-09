@@ -81,6 +81,12 @@
         <code>github.com/orgs/acme/teams/{*}/members</code> makes <code>go/team/design</code> open the design team's
         members.
       </p>
+      <p>
+        To use the extra words one at a time, write <code>{1}</code>, <code>{2}</code> and so on. <code>{1:main}</code>
+        means "use main if I leave this out". For example, a link to
+        <code>github.com/acme/app/compare/{1:main}...{2}</code> makes <code>go/compare/abc</code> compare main with
+        abc, and <code>go/compare/abc/def</code> compare abc with def.
+      </p>
 
       <h2>Tips for good names</h2>
       <ul>

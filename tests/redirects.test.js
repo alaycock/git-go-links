@@ -8,6 +8,7 @@ run(async () => {
     docs: "https://example.test/docs/",
     team: "https://example.test/teams/{*}/members",
     user: "https://example.test/{*}?tab=repos",
+    compare: "https://example.test/compare/{1:main}...{2}",
     "ai-platform": {
       description: "Links for the AI platform team",
       links: {
@@ -49,6 +50,9 @@ run(async () => {
   await go("http://go/docs/setup?x=1", "https://example.test/docs/setup?x=1");
   await go("http://go/team/design", "https://example.test/teams/design/members");
   await go("http://go/user/alaycock", "https://example.test/alaycock?tab=repos");
+  await go("http://go/compare/abc", "https://example.test/compare/main...abc");
+  await go("http://go/compare/abc/def", "https://example.test/compare/abc...def");
+  await go("http://go/compare/main/adam/feature?w=1", "https://example.test/compare/main...adam/feature?w=1");
 
   // Groups: nested in the file, opened with slashes, and listed as an indented tree.
   await go("http://go/ai-platform/slack", "https://example.test/ai/slack");
@@ -102,6 +106,18 @@ run(async () => {
   await page.locator("#heading", { hasText: "No go link" }).waitFor();
   check("miss page offers to add it", await page.isVisible("#add"));
   check("a miss outside groups lists nothing", !(await page.isVisible("#group")));
+  check("a miss with no close names suggests nothing", !(await page.isVisible("#did-you-mean")));
+  const icon = await page.evaluate(() => fetch(document.querySelector('link[rel="icon"]').href).then((r) => r.ok));
+  check("pages have a favicon", icon);
+
+  await go("http://go/compaer/abc", /go\.html#compaer\/abc$/);
+  await page.locator("#heading", { hasText: "No go link" }).waitFor();
+  const suggested = await page.textContent("#did-you-mean");
+  check("a typo suggests the close name with what followed it", suggested === "Did you mean go/compare/abc?", suggested);
+  if (shots) await page.screenshot({ path: `${shots}/did-you-mean.png`, fullPage: true });
+  await page.click("#did-you-mean a");
+  await page.waitForURL("https://example.test/compare/main...abc", { timeout: 5000 }).catch(() => {});
+  check("clicking the suggestion opens it", page.url() === "https://example.test/compare/main...abc", page.url());
 
   await go("http://go/", /options\.html$/);
 
