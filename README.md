@@ -123,7 +123,16 @@ The tests load the extension into Chromium with GitHub mocked, and into a real F
 
 ## Release
 
-Bump `version` in [`extension/manifest.json`](extension/manifest.json), merge it, then push a matching tag, such as `v1.0.1`. The release workflow builds a zip for the Chrome Web Store and one for Firefox Add-ons, each with only its browser's manifest keys, and attaches them to a GitHub release. Then it submits each zip to its store, which reviews it before users get it. To build them locally, run `npm run package`; they land in `dist/`. [`store/`](store) holds the listing copy, screenshots and promo images.
+From an up-to-date `main`, run:
+
+```sh
+npm run release            # 1.0.0 → 1.0.1
+npm run release -- minor   # 1.0.0 → 1.1.0, or major, or an exact version like 1.4.2
+```
+
+It shows what it's about to do and asks first. Then it bumps `version` in [`extension/manifest.json`](extension/manifest.json), commits and tags it, and pushes both. The tag starts the release workflow, which runs the tests, attaches a zip for each store to a GitHub release, and submits each zip to its store for review. The command follows the workflow until it's done; Ctrl-C stops watching, not the release. `--dry-run` shows the plan without changing anything.
+
+To build the zips locally, run `npm run package`; they land in `dist/`. [`store/`](store) holds the listing copy, screenshots and promo images.
 
 Each store step is skipped until you add its secrets under the repo's **Settings → Secrets and variables → Actions**. Without them, upload the zips from the release in each store's dashboard.
 

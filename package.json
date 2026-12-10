@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test --test-concurrency=1 \"tests/*.test.js\" \"tests/*.test.mjs\"",
     "package": "node scripts/package.mjs",
-    "screenshots": "node scripts/screenshots.js"
+    "screenshots": "node scripts/screenshots.js",
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2"

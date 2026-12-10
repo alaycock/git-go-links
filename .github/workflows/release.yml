@@ -1,6 +1,6 @@
-# Push a tag like v1.0.1 that matches the manifest version. This publishes a GitHub release with both store zips,
-# then submits the update to the Chrome Web Store and Firefox Add-ons. Each store step is skipped until its
-# secrets are set; the README's Release section lists them.
+# `npm run release` pushes a tag like v1.0.1 that matches the manifest version. This workflow tests it,
+# publishes a GitHub release with both store zips, then submits the update to the Chrome Web Store and
+# Firefox Add-ons. Each store step is skipped until its secrets are set; the README's Release section lists them.
 name: Release
 
 on:
@@ -18,6 +18,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
       - name: Check the tag matches the manifest version
         run: |
           version=$(node -p 'require("./extension/manifest.json").version')
@@ -25,6 +26,10 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME doesn't match manifest version $version"
             exit 1
           fi
+      # Nothing reaches a store unless the tests pass.
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
       - run: npm run package
       - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
         env:
