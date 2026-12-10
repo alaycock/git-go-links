@@ -6,17 +6,17 @@ The [site](https://alaycock.github.io/git-go-links/) has a [setup guide](https:/
 
 ## Install
 
-1. Clone this repo.
-2. Load the `extension` folder:
-   - **Chrome:** open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick the folder. To update, pull and click the reload button on the extension's card.
-   - **Firefox 140 or later:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `extension/manifest.json`. Firefox removes it when it restarts. To keep it installed, have Mozilla sign it as an [unlisted add-on](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/), which is free, then install the signed `.xpi` file.
+- **Chrome:** install [Git Go Links from the Chrome Web Store](https://chromewebstore.google.com/detail/git-go-links/cofghjnalijadioehiooaaloaebgmfon).
+- **From source:** clone this repo and load the `extension` folder.
+  - **Chrome:** open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick the folder. To update, pull and click the reload button on the extension's card.
+  - **Firefox 140 or later:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `extension/manifest.json`. Firefox removes it when it restarts. To keep it installed, have Mozilla sign it as an [unlisted add-on](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/), which is free, then install the signed `.xpi` file.
 
 ## Set up
 
 The extension opens its settings when you install it.
 
 1. Click **Sign in with GitHub** and enter the code it shows on GitHub.
-2. Pick the repo for your links. To start a new one, use the settings page's links to create a private repo and give the Git Go Links app access to it. To join your team's, ask whoever owns the repo to give the app access to it.
+2. Pick the repo for your links. If only one repo the app can reach has a `links.json`, the extension picks it for you; if several do, it asks. To start a new one, use the settings page's links to create a private repo and give the Git Go Links app access to it. To join your team's, ask whoever owns the repo to give the app access to it.
 3. Click **Use this repo**. If the repo has no `links.json`, the extension asks before adding one with `go/install`, `go/golinks` and `go/links`, plus a short README if there isn't one. It warns you when the repo already holds other files, since that's usually the wrong repo.
 
 Teammates need write access to the repo to add or change links. The extension commits straight to the default branch, so saving fails if that branch requires pull requests; the error says so.
@@ -55,11 +55,11 @@ A group gathers related links under one name. In `links.json`, a group has `link
 
 ```json
 {
-  "ai-platform": {
-    "description": "Links for the AI platform team",
+  "payments": {
+    "description": "Links for the payments team",
     "links": {
       "slack": "https://acme.slack.com/archives/C0123",
-      "docs": { "url": "https://docs.acme.dev/ai-platform", "description": "Platform docs" },
+      "docs": { "url": "https://docs.acme.dev/payments", "description": "Payments docs" },
       "infra": {
         "links": {
           "grafana": "https://grafana.acme.dev/d/ai",
@@ -71,9 +71,9 @@ A group gathers related links under one name. In `links.json`, a group has `link
 }
 ```
 
-- `go/ai-platform` lists everything in the group as an indented tree, and `go/ai-platform/slack` opens the Slack link. `go/ai-platform/infra` lists just the infra links.
-- A name is either a link or a group, never both. Once `ai-platform` is a group, nobody can add a link called `ai-platform`, and a link can't have links inside it.
-- To add a link to a group, give it the full name, like `ai-platform/roadmap`. The group is made if it doesn't exist yet, and an empty group without a description goes away when its last link is deleted.
+- `go/payments` lists everything in the group as an indented tree, and `go/payments/slack` opens the Slack link. `go/payments/infra` lists just the infra links.
+- A name is either a link or a group, never both. Once `payments` is a group, nobody can add a link called `payments`, and a link can't have links inside it.
+- To add a link to a group, give it the full name, like `payments/roadmap`. The group is made if it doesn't exist yet, and an empty group without a description goes away when its last link is deleted.
 - To describe a group, click the pencil next to it on the links page.
 - A group with one item and no description shows on one line, like `infra/grafana`.
 
@@ -123,7 +123,23 @@ The tests load the extension into Chromium with GitHub mocked, and into a real F
 
 ## Release
 
-Bump `version` in [`extension/manifest.json`](extension/manifest.json), merge it, then push a matching tag, such as `v1.0.1`. The release workflow builds a zip for the Chrome Web Store and one for Firefox Add-ons, each with only its browser's manifest keys, and attaches them to a GitHub release. Upload them in each store's dashboard. To build them locally, run `npm run package`; they land in `dist/`. [`store/`](store) holds the listing copy, screenshots and promo images.
+Bump `version` in [`extension/manifest.json`](extension/manifest.json), merge it, then push a matching tag, such as `v1.0.1`. The release workflow builds a zip for the Chrome Web Store and one for Firefox Add-ons, each with only its browser's manifest keys, and attaches them to a GitHub release. Then it submits each zip to its store, which reviews it before users get it. To build them locally, run `npm run package`; they land in `dist/`. [`store/`](store) holds the listing copy, screenshots and promo images.
+
+Each store step is skipped until you add its secrets under the repo's **Settings → Secrets and variables → Actions**. Without them, upload the zips from the release in each store's dashboard.
+
+**Chrome Web Store**
+
+1. In [Google Cloud](https://console.cloud.google.com/), pick or create a project, enable the **Chrome Web Store API**, and create a service account. It needs no roles.
+2. Create a JSON key for the service account.
+3. In the Chrome Web Store [developer dashboard](https://chrome.google.com/webstore/devconsole), add the service account's email under **Account**. A publisher can have only one.
+4. Add two secrets: `CWS_SERVICE_ACCOUNT_KEY`, the whole JSON key file, and `CWS_PUBLISHER_ID`, from the dashboard's publisher settings.
+
+Updates keep the listing's current visibility. If you change visibility in the dashboard, publish once by hand there before the workflow can publish again.
+
+**Firefox Add-ons**
+
+1. On addons.mozilla.org, open [Manage API Keys](https://addons.mozilla.org/developers/addon/api/key/) and generate credentials.
+2. Add two secrets: `AMO_API_KEY`, the JWT issuer, and `AMO_API_SECRET`, the JWT secret.
 
 ## License
 

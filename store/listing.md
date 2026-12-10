@@ -20,7 +20,7 @@ What you can do:
 
 • Open any link with go/name, or type "go", a space, and part of a name to search your links as you type.
 • Add, edit and delete links right from the extension. Each change is committed to your repo as you.
-• Group related links: go/ai-platform lists everything the AI platform team saved, and go/ai-platform/slack opens their Slack channel.
+• Group related links: go/payments lists everything the payments team saved, and go/payments/slack opens their Slack channel.
 • Use variables to pass extra words through to a link: go/pr/123 can open pull request 123.
 • Give links and groups descriptions so teammates can find them. Everyone's browser picks up changes within a minute.
 
@@ -79,7 +79,7 @@ Short links for your team, managed in a GitHub repo you own. Type go/standup in 
 
 - Open any link with go/name, or type "go", a space, and part of a name to search your links as you type.
 - Add, edit and delete links right from the extension. Each change is committed to your repo as you.
-- Group related links: go/ai-platform lists everything the AI platform team saved, and go/ai-platform/slack opens their Slack channel.
+- Group related links: go/payments lists everything the payments team saved, and go/payments/slack opens their Slack channel.
 - Use variables to pass extra words through to a link: go/pr/123 can open pull request 123.
 - Give links and groups descriptions so teammates can find them. Everyone's browser picks up changes within a minute.
 

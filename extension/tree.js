@@ -1,5 +1,5 @@
 // Lays out links and groups as an indented tree, for the links page and group pages.
-// `links` and `groups` are the flat maps the background stores, keyed by names like "ai-platform/slack".
+// `links` and `groups` are the flat maps the background stores, keyed by names like "payments/slack".
 
 const parentOf = (name) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
 const countLinks = (links, group) => Object.keys(links).filter((name) => name.startsWith(`${group}/`)).length;

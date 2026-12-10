@@ -145,6 +145,11 @@ h1 {
   background: var(--accent);
   border-color: var(--accent);
 }
+.cta-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
 .address {
   display: flex;
   flex-wrap: wrap;
@@ -252,6 +257,82 @@ h2 {
 }
 .guide li {
   margin: 6px 0;
+}
+.setup {
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.guide .setup > li {
+  position: relative;
+  margin: 0 0 36px;
+  padding-left: 52px;
+  counter-increment: step;
+}
+.setup > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-weight: 650;
+  font-size: 15px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.guide .setup h2 {
+  margin: 2px 0 6px;
+  font-size: 20px;
+}
+.setup p {
+  margin: 0 0 8px;
+}
+.stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 14px;
+}
+.store {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 24px;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 17px;
+  text-decoration: none;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+}
+.store svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+.store.primary {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.store.soon {
+  color: var(--muted);
+  border-style: dashed;
+  cursor: default;
+}
+.soon-pill {
+  padding: 1px 9px;
+  font-weight: 550;
+  font-size: 12px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 .tip {
   margin: 20px 0;

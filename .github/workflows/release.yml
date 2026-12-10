@@ -1,4 +1,6 @@
-# Push a tag like v1.0.1 that matches the manifest version to publish a GitHub release with both store zips.
+# Push a tag like v1.0.1 that matches the manifest version. This publishes a GitHub release with both store zips,
+# then submits the update to the Chrome Web Store and Firefox Add-ons. Each store step is skipped until its
+# secrets are set; the README's Release section lists them.
 name: Release
 
 on:
@@ -27,3 +29,51 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  chrome:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CWS_SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+      CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+    steps:
+      - if: env.CWS_SERVICE_ACCOUNT_KEY == '' || env.CWS_PUBLISHER_ID == ''
+        run: echo "::notice::Skipped the Chrome Web Store. Set CWS_SERVICE_ACCOUNT_KEY and CWS_PUBLISHER_ID to publish there."
+      - if: env.CWS_SERVICE_ACCOUNT_KEY != '' && env.CWS_PUBLISHER_ID != ''
+        uses: actions/checkout@v7
+      - if: env.CWS_SERVICE_ACCOUNT_KEY != '' && env.CWS_PUBLISHER_ID != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Submit to the Chrome Web Store
+        if: env.CWS_SERVICE_ACCOUNT_KEY != '' && env.CWS_PUBLISHER_ID != ''
+        run: |
+          npm run package
+          node scripts/publish-chrome.mjs dist/git-go-links-chrome-*.zip
+
+  firefox:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+      WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+    steps:
+      - if: env.WEB_EXT_API_KEY == '' || env.WEB_EXT_API_SECRET == ''
+        run: echo "::notice::Skipped Firefox Add-ons. Set AMO_API_KEY and AMO_API_SECRET to publish there."
+      - if: env.WEB_EXT_API_KEY != '' && env.WEB_EXT_API_SECRET != ''
+        uses: actions/checkout@v7
+      - if: env.WEB_EXT_API_KEY != '' && env.WEB_EXT_API_SECRET != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Sends the Firefox build to addons.mozilla.org for review and returns without waiting for it.
+      - name: Submit to Firefox Add-ons
+        if: env.WEB_EXT_API_KEY != '' && env.WEB_EXT_API_SECRET != ''
+        run: |
+          npm run package
+          npx --yes web-ext@10.9.0 sign --source-dir dist/firefox --artifacts-dir dist/web-ext-artifacts \
+            --channel listed --approval-timeout 0

@@ -7,18 +7,18 @@ const OUT = path.resolve(__dirname, "../store");
 const SIZE = { width: 1280, height: 800 };
 
 const links = {
-  "ai-platform": {
-    description: "Links for the AI platform team",
+  payments: {
+    description: "Links for the payments team",
     links: {
-      slack: { url: "https://acme.slack.com/archives/C04AIPLAT", description: "#ai-platform channel" },
-      docs: { url: "https://docs.acme.dev/ai-platform/", description: "Platform docs" },
-      runbooks: { url: "https://docs.acme.dev/ai-platform/runbooks/", description: "What to do when things break" },
+      slack: { url: "https://acme.slack.com/archives/C04PAYMNT", description: "#payments channel" },
+      docs: { url: "https://docs.acme.dev/payments/", description: "Payments docs" },
+      runbooks: { url: "https://docs.acme.dev/payments/runbooks/", description: "What to do when things break" },
       infra: {
         description: "Dashboards and logs",
         links: {
-          grafana: "https://grafana.acme.dev/d/ai-platform",
-          logs: "https://logs.acme.dev/ai-platform",
-          alerts: "https://alerts.acme.dev/ai-platform",
+          grafana: "https://grafana.acme.dev/d/payments",
+          logs: "https://logs.acme.dev/payments",
+          alerts: "https://alerts.acme.dev/payments",
         },
       },
     },
@@ -86,14 +86,14 @@ const AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><
   await open(`${app}#links`, "#links tr.group");
   await shot("screenshot-1-links");
 
-  // 2. A group's own page, go/ai-platform.
-  await open(`${go}ai-platform`, "#group-links tbody tr");
+  // 2. A group's own page, go/payments.
+  await open(`${go}payments`, "#group-links tbody tr");
   await shot("screenshot-2-group");
 
   // 3. Adding a link straight from a name that doesn't exist yet, inside a group.
-  await open(`${go}ai-platform/oncall`, "#add:not([hidden])");
-  await page.fill("#url", "https://acme.pagerduty.com/schedules/AIPLAT");
-  await page.fill("#description", "Who's on call for the AI platform");
+  await open(`${go}payments/oncall`, "#add:not([hidden])");
+  await page.fill("#url", "https://acme.pagerduty.com/schedules/PAYMNT");
+  await page.fill("#description", "Who's on call for payments");
   await page.locator("#url").blur();
   await shot("screenshot-3-add");
 

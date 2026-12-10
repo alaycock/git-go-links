@@ -9,13 +9,13 @@ run(async () => {
     team: "https://example.test/teams/{*}/members",
     user: "https://example.test/{*}?tab=repos",
     compare: "https://example.test/compare/{1:main}...{2}",
-    "ai-platform": {
-      description: "Links for the AI platform team",
+    payments: {
+      description: "Links for the payments team",
       links: {
-        slack: "https://example.test/ai/slack",
-        docs: { url: "https://example.test/ai/docs/", description: "AI platform docs" },
-        infra: { links: { grafana: "https://example.test/ai/grafana", logs: "https://example.test/ai/logs" } },
-        tools: { links: { notebook: "https://example.test/ai/notebook" } },
+        slack: "https://example.test/pay/slack",
+        docs: { url: "https://example.test/pay/docs/", description: "Payments docs" },
+        infra: { links: { grafana: "https://example.test/pay/grafana", logs: "https://example.test/pay/logs" } },
+        tools: { links: { notebook: "https://example.test/pay/notebook" } },
       },
     },
   };
@@ -55,37 +55,37 @@ run(async () => {
   await go("http://go/compare/main/adam/feature?w=1", "https://example.test/compare/main...adam/feature?w=1");
 
   // Groups: nested in the file, opened with slashes, and listed as an indented tree.
-  await go("http://go/ai-platform/slack", "https://example.test/ai/slack");
-  await go("http://go/AI-Platform/Slack", "https://example.test/ai/slack");
-  await go("http://go/ai-platform/docs/setup?x=1", "https://example.test/ai/docs/setup?x=1");
-  await go("http://go/ai-platform/infra/grafana", "https://example.test/ai/grafana");
+  await go("http://go/payments/slack", "https://example.test/pay/slack");
+  await go("http://go/Payments/Slack", "https://example.test/pay/slack");
+  await go("http://go/payments/docs/setup?x=1", "https://example.test/pay/docs/setup?x=1");
+  await go("http://go/payments/infra/grafana", "https://example.test/pay/grafana");
   const groupRows = async () => {
     await page.locator("#group-links tbody tr").first().waitFor();
     return page.$$eval("#group-links tbody tr", (rows) =>
       rows.map((r) => `${r.cells[0].style.getPropertyValue("--depth")}:${r.cells[0].textContent}`),
     );
   };
-  await go("http://go/ai-platform", /go\.html#ai-platform$/);
+  await go("http://go/payments", /go\.html#payments$/);
   const tree = JSON.stringify(await groupRows());
   check("group lists everything as a tree", tree === '["0:docs","0:infra/","1:grafana","1:logs","0:slack","0:tools/notebook"]', tree);
-  check("group page shows its description", (await page.textContent("#heading")) === "go/ai-platform" && (await page.textContent("#subheading")) === "Links for the AI platform team", await page.textContent("#subheading"));
-  check("group page folds the add form away", (await page.textContent("#add-title")) === "Add a link to go/ai-platform" && !(await page.isVisible("#url")));
+  check("group page shows its description", (await page.textContent("#heading")) === "go/payments" && (await page.textContent("#subheading")) === "Links for the payments team", await page.textContent("#subheading"));
+  check("group page folds the add form away", (await page.textContent("#add-title")) === "Add a link to go/payments" && !(await page.isVisible("#url")));
   if (shots) await page.screenshot({ path: `${shots}/group-page.png`, fullPage: true });
   await page.click("#add summary");
-  check("group page offers to add inside it", (await page.isVisible("#url")) && (await page.inputValue("#name")) === "ai-platform/");
+  check("group page offers to add inside it", (await page.isVisible("#url")) && (await page.inputValue("#name")) === "payments/");
   if (shots) await page.screenshot({ path: `${shots}/group-page-adding.png`, fullPage: true });
   await page.click("#add summary");
   check("the add form hides again", !(await page.isVisible("#url")));
-  check("group rows open links and groups", (await page.getAttribute("#group-links tbody tr:nth-child(1) a", "href")) === "https://example.test/ai/docs/" && (await page.getAttribute("#group-links tbody tr:nth-child(2) a", "href")) === "go.html#ai-platform/infra");
+  check("group rows open links and groups", (await page.getAttribute("#group-links tbody tr:nth-child(1) a", "href")) === "https://example.test/pay/docs/" && (await page.getAttribute("#group-links tbody tr:nth-child(2) a", "href")) === "go.html#payments/infra");
   await page.click("#group-links tbody tr:nth-child(2) a");
-  await page.locator("#heading", { hasText: "go/ai-platform/infra" }).waitFor({ timeout: 5000 }).catch(() => {});
-  check("clicking a group opens its page", (await page.textContent("#heading")) === "go/ai-platform/infra" && JSON.stringify(await groupRows()) === '["0:grafana","0:logs"]', await page.textContent("#heading"));
-  await go("http://go/ai-platform/infra/", /go\.html#ai-platform\/infra\/$/);
+  await page.locator("#heading", { hasText: "go/payments/infra" }).waitFor({ timeout: 5000 }).catch(() => {});
+  check("clicking a group opens its page", (await page.textContent("#heading")) === "go/payments/infra" && JSON.stringify(await groupRows()) === '["0:grafana","0:logs"]', await page.textContent("#heading"));
+  await go("http://go/payments/infra/", /go\.html#payments\/infra\/$/);
   check("nested group lists its links", JSON.stringify(await groupRows()) === '["0:grafana","0:logs"]', JSON.stringify(await groupRows()));
-  await go("http://go/ai-platform/roadmap/q3", /go\.html#ai-platform\/roadmap\/q3$/);
+  await go("http://go/payments/roadmap/q3", /go\.html#payments\/roadmap\/q3$/);
   await page.locator("#heading", { hasText: "No go link" }).waitFor();
-  check("miss in a group offers to add to the group", (await page.inputValue("#name")) === "ai-platform/roadmap" && (await page.isVisible("#add")), await page.inputValue("#name"));
-  check("miss in a group lists the group", (await page.textContent("#group-title")) === "Everything in go/ai-platform" && (await groupRows()).length === 6);
+  check("miss in a group offers to add to the group", (await page.inputValue("#name")) === "payments/roadmap" && (await page.isVisible("#add")), await page.inputValue("#name"));
+  check("miss in a group lists the group", (await page.textContent("#group-title")) === "Everything in go/payments" && (await groupRows()).length === 6);
 
   // A link added on GitHub works at once: a miss forces a sync.
   links = { ...links, fresh: "https://example.test/fresh" };
@@ -115,10 +115,10 @@ run(async () => {
   const suggested = await page.$$eval("#did-you-mean a", (links) => links.map((a) => a.textContent));
   check("a typo suggests the close name first, with what followed it", suggested[0] === "go/compare/abc" && suggested.length === 5, JSON.stringify(suggested));
   if (shots) await page.screenshot({ path: `${shots}/did-you-mean.png`, fullPage: true });
-  await go("http://go/ai", /go\.html#ai$/);
+  await go("http://go/pay", /go\.html#pay$/);
   await page.locator("#heading", { hasText: "No go link" }).waitFor();
   const started = await page.$$eval("#did-you-mean a", (links) => links.map((a) => a.textContent));
-  check("names that start with a miss come first", started[0] === "go/ai-platform" && started.every((s) => s.startsWith("go/ai-platform")), JSON.stringify(started));
+  check("names that start with a miss come first", started[0] === "go/payments" && started.every((s) => s.startsWith("go/payments")), JSON.stringify(started));
   await go("http://go/compaer/abc", /go\.html#compaer\/abc$/);
   await page.locator("#heading", { hasText: "No go link" }).waitFor();
   await page.click("#did-you-mean a");

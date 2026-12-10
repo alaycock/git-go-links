@@ -25,11 +25,16 @@
           Help
         </a>
       </nav>
-      <div class="sync">
-        <p id="sync-state" class="sync-state"><span class="dot"></span><span id="sync-text">Not set up</span></p>
-        <button id="sync-now" class="ghost icon-button" title="Sync now" aria-label="Sync now" hidden>
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
-        </button>
+      <div id="sync" class="sync">
+        <div class="sync-row">
+          <p id="sync-state" class="sync-state"><span class="dot"></span><span id="sync-text">Not set up</span></p>
+          <button id="sync-now" class="ghost icon-button" title="Sync now" aria-label="Sync now" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+          </button>
+        </div>
+        <p id="sync-detail" class="sync-detail" hidden></p>
+        <a id="sync-setup" class="button small" href="#settings" hidden>Finish setup</a>
+        <button id="sync-sign-in" class="primary small" hidden>Sign in again</button>
       </div>
     </aside>
 
@@ -120,7 +125,7 @@
 
           <section id="repo-card" class="card">
             <div class="card-head">
-              <h2>Links repo</h2>
+              <h2>Links repo <span id="repo-badge" class="badge" hidden>Not set up</span></h2>
               <p id="current" class="muted"></p>
             </div>
             <div id="no-repos" class="stack" hidden>
@@ -152,7 +157,7 @@
               </div>
               <p class="hint">
                 Missing a repo? <a id="install-more" target="_blank">Give the app access to it</a>, then
-                <a href="#" id="refresh-more">refresh</a>. If the repo has no links.json yet, Git Go Links offers to add one.
+                <a href="#" id="refresh-more">refresh</a>. Starting fresh? <a id="create-more" target="_blank">Create a private repo</a>.
               </p>
             </div>
           </section>

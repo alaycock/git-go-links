@@ -23,14 +23,18 @@ function editIcon() {
   return svg;
 }
 
-$("create").href = "https://github.com/new?name=go-links&visibility=private&description=Links%20for%20Git%20Go%20Links";
+$("create").href = $("create-more").href =
+  "https://github.com/new?name=go-links&visibility=private&description=Links%20for%20Git%20Go%20Links";
 $("install").href = $("install-more").href = `https://github.com/apps/${GITHUB_APP.slug}/installations/new`;
 $("help").href = GUIDE_LINKS.golinks.url;
 
 render();
 // Pick up a repo created or granted on GitHub when you come back to this tab.
 window.addEventListener("focus", () => $("signed-in").hidden || loadRepos());
-window.addEventListener("hashchange", showView);
+window.addEventListener("hashchange", () => {
+  showView();
+  showStatus();
+});
 api.storage.onChanged.addListener((changes) => {
   if (changes.links || changes.groups || changes.config) renderLinks();
   if (changes.status || changes.config || changes.auth) showStatus();
@@ -70,7 +74,14 @@ async function renderAccount() {
     : "Links you add or change are committed as you.";
   // Earlier messages, like "Your links are ready", no longer hold.
   if (expired) say("");
-  if (!auth) return;
+  if (!auth) {
+    // A different account may sign in next, with different repos.
+    hasLinks.clear();
+    repoList = [];
+    chosen = false;
+    $("repo").replaceChildren();
+    return;
+  }
   $("login").textContent = auth.login;
   $("avatar").src = `https://github.com/${encodeURIComponent(auth.login)}.png?size=80`;
   if (!expired) loadRepos();
@@ -181,7 +192,7 @@ function openDialog({ name = "", url = "", description = "", group = false, coun
   $("link-url").value = url;
   $("link-description").value = description;
   $("link-description").placeholder = group
-    ? "What's in this group, like links for the AI platform team"
+    ? "What's in this group, like links for the payments team"
     : "What it's for, so teammates can find it";
   $("delete-link").hidden = !editing || (group && count > 0);
   $("delete-link").textContent = "Delete";
@@ -260,12 +271,15 @@ for (const id of ["refresh", "refresh-more"]) {
   $(id).addEventListener("click", async (event) => {
     event.preventDefault();
     say("Checking GitHub…");
-    const count = await loadRepos();
-    if (count !== undefined) say(count ? "" : "Still no repos. Choose one on GitHub, then refresh.", "error");
+    const count = await loadRepos({ fresh: true });
+    // Leave anything said since, like "Found your team's go links".
+    if (count === undefined || $("status").textContent !== "Checking GitHub…") return;
+    if (count) say("");
+    else say("Still no repos. Choose one on GitHub, then refresh.", "error");
   });
 }
 
-const SIGN_IN_BUTTONS = ["sign-in", "sign-in-again", "reauth-sign-in"];
+const SIGN_IN_BUTTONS = ["sign-in", "sign-in-again", "reauth-sign-in", "sync-sign-in"];
 for (const id of SIGN_IN_BUTTONS) $(id).addEventListener("click", signIn);
 
 async function signIn() {
@@ -362,14 +376,21 @@ async function pollDeviceFlow() {
   throw new Error("The sign-in code expired. Try again.");
 }
 
+// What we've learned about each repo: true when it has links.json at the top, false when it doesn't.
+const hasLinks = new Map();
+let repoList = [];
+let currentRepo = null;
+// Set when you pick from the list yourself, so refreshing it keeps your choice.
+let chosen = false;
+
 let loading = null;
-function loadRepos() {
+function loadRepos({ fresh = false } = {}) {
+  if (fresh) hasLinks.clear();
   loading ??= listRepos().finally(() => (loading = null));
   return loading;
 }
 
 async function listRepos() {
-  const { config } = await api.storage.local.get("config");
   try {
     const installations = await allPages("/user/installations", "installations");
     const repos = [];
@@ -378,23 +399,92 @@ async function listRepos() {
     }
     repos.sort((a, b) => a.full_name.localeCompare(b.full_name));
 
-    const select = $("repo");
-    const keep = select.value || config?.repo;
-    select.replaceChildren(
-      ...repos.map((r) => new Option(r.full_name, r.full_name, false, r.full_name === keep)),
+    // Look for links.json in repos we haven't checked, so the picker can say which already hold go links.
+    const unchecked = repos.slice(0, 50).filter((r) => !hasLinks.has(r.full_name));
+    if (unchecked.length && !repoList.length) $("current").textContent = "Looking for your team's go links…";
+    await Promise.all(
+      unchecked.map(async (r) => hasLinks.set(r.full_name, await hasLinksFile(r.full_name, r.default_branch))),
     );
-    for (const [i, r] of repos.entries()) select.options[i].dataset.branch = r.default_branch;
-    $("current").textContent = config
-      ? `Syncing ${config.repo} (${config.branch} branch).`
-      : repos.length
-        ? "Pick a repo to start syncing your go links."
-        : "Choose the repo for your go links. GitHub asks you to give the Git Go Links app access to it.";
-    $("no-repos").hidden = repos.length > 0;
-    $("has-repos").hidden = repos.length === 0;
+    repoList = repos;
+
+    // Teammates usually join a repo that already has go links. When it's the only one, use it for them.
+    const { config } = await api.storage.local.get("config");
+    const found = repos.filter((r) => hasLinks.get(r.full_name));
+    if (!config && !pendingRepo && found.length === 1) {
+      const [r] = found;
+      await useRepo(r.full_name, r.default_branch, `Found your team's go links in ${r.full_name}. They're ready to use.`);
+    } else {
+      renderRepos(config);
+    }
     return repos.length;
   } catch (e) {
     sayError(e);
   }
+}
+
+// Fills the picker, marking which repos have go links, and says plainly when setup isn't finished.
+function renderRepos(config) {
+  const repos = repoList;
+  currentRepo = config?.repo ?? null;
+  const found = repos.filter((r) => hasLinks.get(r.full_name));
+  const select = $("repo");
+  // Keep your pick. Otherwise show the repo in use, or the first with go links, without using it.
+  const keep = (chosen && select.value) || currentRepo || found[0]?.full_name || "";
+  const label = (r) => {
+    if (r.full_name === currentRepo) return `${r.full_name} — in use`;
+    const has = hasLinks.get(r.full_name);
+    return has === undefined ? r.full_name : `${r.full_name} — ${has ? "has go links" : "not set up"}`;
+  };
+  const options = repos.map((r) => {
+    const option = new Option(label(r), r.full_name, false, r.full_name === keep);
+    option.dataset.branch = r.default_branch;
+    return option;
+  });
+  if (!currentRepo) {
+    const choose = new Option("Choose a repo…", "", false, !keep);
+    choose.disabled = true;
+    options.unshift(choose);
+  }
+  select.replaceChildren(...options);
+  if (!currentRepo && !keep) select.value = "";
+
+  $("repo-card").classList.toggle("needs-setup", !currentRepo);
+  $("repo-badge").hidden = !!currentRepo;
+  $("current").textContent = config
+    ? `Syncing ${config.repo} (${config.branch} branch).`
+    : !repos.length
+      ? "Choose the repo for your go links. GitHub asks you to give the Git Go Links app access to it."
+      : found.length > 1
+        ? `Setup isn't finished. ${found.length} repos have go links: choose your team's, or pick another repo to set up.`
+        : found.length === 0
+          ? "Setup isn't finished. None of your repos have go links yet: choose one to set up, or create a new one."
+          : "Setup isn't finished. Choose the repo for your go links.";
+  $("no-repos").hidden = repos.length > 0;
+  $("has-repos").hidden = repos.length === 0;
+  updateUseButton();
+}
+
+// The button says what it'll do: nothing for the repo in use, and "set up" when it'll add links.json.
+function updateUseButton() {
+  const repo = $("repo").value;
+  const button = $("use");
+  button.disabled = !repo || repo === currentRepo || !!pendingRepo;
+  button.textContent =
+    repo && repo === currentRepo
+      ? "In use"
+      : hasLinks.get(repo) === false
+        ? "Set up this repo…"
+        : currentRepo
+          ? "Switch to this repo"
+          : "Use this repo";
+}
+
+// A repo with no branch yet, or no links.json at the top, has no go links.
+function hasLinksFile(repo, branch) {
+  return githubFetch(`/repos/${repo}/contents/links.json?ref=${encodeURIComponent(branch)}`).then(
+    () => true,
+    (e) => (e.status === 404 || e.status === 409 ? false : Promise.reject(e)),
+  );
 }
 
 // GitHub returns at most 100 items a page, so keep asking until a page comes back short.
@@ -419,6 +509,7 @@ $("use").addEventListener("click", async () => {
   say(`Checking ${repo}…`);
   try {
     const found = await inspectRepo(repo, branch);
+    hasLinks.set(repo, found.hasLinks);
     if (found.hasLinks) return await useRepo(repo, branch);
     say("");
     pendingRepo = { repo, branch, ...found };
@@ -426,7 +517,7 @@ $("use").addEventListener("click", async () => {
   } catch (e) {
     sayError(e);
   } finally {
-    $("use").disabled = false;
+    updateUseButton();
   }
 });
 
@@ -454,13 +545,17 @@ function showConfirm({ repo, branch, empty, hasReadme }) {
 function hideConfirm() {
   pendingRepo = null;
   $("confirm").hidden = true;
+  updateUseButton();
 }
 
 $("confirm-no").addEventListener("click", () => {
   hideConfirm();
   $("repo").focus();
 });
-$("repo").addEventListener("change", hideConfirm);
+$("repo").addEventListener("change", () => {
+  chosen = true;
+  hideConfirm();
+});
 
 $("confirm-yes").addEventListener("click", async () => {
   const pending = pendingRepo;
@@ -478,12 +573,15 @@ $("confirm-yes").addEventListener("click", async () => {
   }
 });
 
-async function useRepo(repo, branch) {
+async function useRepo(repo, branch, done = `Syncing ${repo}. Your links are ready.`) {
   // Drop the old repo's links and ETag so the new one is fetched in full.
-  await api.storage.local.set({ config: { repo, branch, path: "links.json" }, links: {}, groups: {}, etag: null });
+  const config = { repo, branch, path: "links.json" };
+  await api.storage.local.set({ config, links: {}, groups: {}, etag: null });
+  hasLinks.set(repo, true);
+  chosen = false;
+  renderRepos(config);
   const status = await api.runtime.sendMessage({ type: "sync" });
-  say(status.error ? "" : `Syncing ${repo}. Your links are ready.`, "success");
-  loadRepos();
+  say(status.error ? "" : done, "success");
 }
 
 // What GitHub's new-repo form can add. A repo with anything else is probably in use for something else.
@@ -549,18 +647,30 @@ $("sync-now").addEventListener("click", async () => {
   showStatus();
 });
 
+// The sidebar's sync status. Unfinished setup and a failed sign-in stand out on every page, with the way out.
 async function showStatus() {
   const { status = {}, config, auth } = await api.storage.local.get(["status", "config", "auth"]);
-  $("sync-now").hidden = !config;
-  // Until a repo is chosen, the settings view already says what to do.
-  const tone = !config ? "off" : status.error ? "error" : status.syncedAt ? "ok" : "off";
+  const time = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const [tone, text, detail] = !auth
+    ? ["warn", "Not set up", "Sign in with GitHub to start syncing your go links."]
+    : auth.expired
+      ? ["error", "Signed out", "Your GitHub sign-in expired, so your links stopped syncing."]
+      : !config
+        ? ["warn", "Not set up", "Choose the repo that holds your go links."]
+        : status.error
+          ? ["error", "Can't sync", status.error]
+          : status.syncedAt
+            ? ["ok", `Synced ${time(status.syncedAt)}`]
+            : ["off", "Not synced yet"];
+  const view = location.hash.slice(1) || (config ? "links" : "settings");
+  $("sync").dataset.tone = tone;
   $("sync-state").dataset.tone = tone;
-  $("sync-text").textContent = {
-    off: config ? "Not synced yet" : "Not set up",
-    error: "Sync problem",
-    ok: `Synced ${new Date(status.syncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`,
-  }[tone];
-  $("sync-state").title = status.error ?? "";
+  $("sync-text").textContent = text;
+  $("sync-detail").textContent = detail ?? "";
+  $("sync-detail").hidden = !detail;
+  $("sync-setup").hidden = tone !== "warn" || view === "settings";
+  $("sync-sign-in").hidden = !auth?.expired;
+  $("sync-now").hidden = !config || !!auth?.expired;
   // The sign-in banner covers an expired sign-in.
   if (config && status.error && !auth?.expired) {
     say(status.error, "error");

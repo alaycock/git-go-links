@@ -152,7 +152,7 @@ async function removeLink(name) {
   return {};
 }
 
-// Sets or clears a group's description, like "Links for the AI platform team".
+// Sets or clears a group's description, like "Links for the payments team".
 async function describeGroup(name, description = "") {
   name = name.trim().toLowerCase();
   description = description.trim();
@@ -186,7 +186,7 @@ function checkLink(name, url, description = "") {
   name = name.trim().toLowerCase();
   url = url.trim();
   description = description.trim();
-  // A slash puts the link in a group: "ai-platform/slack" is listed at go/ai-platform.
+  // A slash puts the link in a group: "payments/slack" is listed at go/payments.
   if (!/^[\w.-]+(\/[\w.-]+)*$/.test(name)) {
     throw new Error("Names can use letters, numbers, dots, dashes and underscores, with / to group them.");
   }
@@ -275,7 +275,7 @@ async function changeLinks(edit) {
 // Each entry is a link: a URL, or { "url": ..., "description": ... }. Or it's a group of links:
 // { "description": ..., "links": { ... } }, where the description is optional and groups can nest.
 // Returns flat maps: links, name -> { url, description }, and groups, name -> { description },
-// with nested names joined by slashes, like "ai-platform/slack".
+// with nested names joined by slashes, like "payments/slack".
 function parseLinks(text) {
   const data = JSON.parse(text);
   if (!isMap(data)) throw new Error("links.json must be an object of name to URL");
