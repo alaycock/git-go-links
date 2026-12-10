@@ -26,6 +26,7 @@ What you can do:
 
 Getting started: sign in with GitHub, choose the repo for your links (or create a new one), then type go/golinks for a short guide.
 
+Learn more: https://alaycock.github.io/git-go-links
 Free and open source: https://github.com/alaycock/git-go-links
 ```
 
@@ -87,6 +88,7 @@ Short links for your team, managed in a GitHub repo you own. Type go/standup in 
 
 Sign in with GitHub, choose the repo for your links (or create a new one), then type go/golinks for a short guide.
 
+Learn more: https://alaycock.github.io/git-go-links
 Free and open source: https://github.com/alaycock/git-go-links
 ```
 
