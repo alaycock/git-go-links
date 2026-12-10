@@ -89,8 +89,7 @@ async function fetchLinks() {
     );
     if (res.status === 304) return setStatus({ syncedAt: Date.now(), error: null });
 
-    const { links, groups } = parseLinks(await res.text());
-    await api.storage.local.set({ links, groups, etag: res.headers.get("ETag") });
+    await api.storage.local.set({ ...toStore(parseLinks(await res.text())), etag: res.headers.get("ETag") });
     return setStatus({ syncedAt: Date.now(), error: null });
   } catch (e) {
     // Keep the last good links so a bad edit or outage doesn't break every go link.
@@ -112,17 +111,20 @@ async function addLink(name, url, description) {
         map = map[parts[i]].links;
       } else if (isGroup(map[key])) {
         map = map[key].links;
-      } else {
+      } else if (isLink(map[key])) {
         throw new Error(`go/${parts.slice(0, i + 1).join("/")} is a link, so it can't hold other links. Pick another name.`);
+      } else {
+        throw new Error(`go/${parts.slice(0, i + 1).join("/")} is already in links.json. Pick another name.`);
       }
     }
     const taken = findKey(map, last);
     if (taken !== undefined && isGroup(map[taken])) {
       throw new Error(`go/${name} is a group. Add your link inside it, like go/${name}/something.`);
     }
-    if (taken !== undefined) {
+    if (taken !== undefined && isLink(map[taken])) {
       throw new Error(`go/${name} already points to ${map[taken].url ?? map[taken]}. Edit it in the list instead.`);
     }
+    if (taken !== undefined) throw new Error(`go/${name} is already in links.json. Pick another name.`);
     map[last] = entry(url, description);
     return `Add go/${name}`;
   });
@@ -134,7 +136,7 @@ async function updateLink(name, url, description) {
   await changeLinks((data) => {
     const found = locate(data, name);
     if (!found || isGroup(found.map[found.key])) throw new Error(`go/${name} was removed. Add it again instead.`);
-    found.map[found.key] = entry(url, description);
+    found.map[found.key] = entry(url, description, found.map[found.key]);
     return `Update go/${name}`;
   });
   return { url };
@@ -161,8 +163,9 @@ async function describeGroup(name, description = "") {
     if (!found || !isGroup(found.map[found.key])) throw new Error(`go/${name} isn't a group anymore.`);
     const group = found.map[found.key];
     if ((group.description ?? "") === description) return null;
-    // Keep "description" before "links" so the file reads top-down.
-    found.map[found.key] = description ? { description, links: group.links } : { links: group.links };
+    // Keep "description" first and "links" last so the file reads top-down, and anything else in between.
+    const { description: _, links, ...rest } = group;
+    found.map[found.key] = { ...(description && { description }), ...rest, links };
     return `Describe go/${name}`;
   });
   return {};
@@ -194,9 +197,16 @@ function checkLink(name, url, description = "") {
   return { name, url, description };
 }
 
-const entry = (url, description) => (description ? { url, description } : url);
+// A link as it's saved: just the URL when that's all there is. Fields this version doesn't know, perhaps
+// added by a newer version, are kept.
+function entry(url, description, old) {
+  const { url: _, description: __, ...rest } = isMap(old) ? old : {};
+  const saved = { url, ...(description && { description }), ...rest };
+  return Object.keys(saved).length === 1 ? url : saved;
+}
 const isMap = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 const isGroup = (value) => isMap(value) && "links" in value;
+const isLink = (value) => typeof value === "string" || (isMap(value) && "url" in value);
 const findKey = (map, part) => Object.keys(map).find((key) => key.toLowerCase() === part);
 
 // Finds a name in the nested file: { map, key } holds it, or undefined if it isn't there.
@@ -212,19 +222,20 @@ function locate(data, name) {
   }
 }
 
-// After a removal, drops groups along the name that are left empty, unless they have a description.
+// After a removal, drops groups along the name that are left empty, unless they hold anything else, like a
+// description.
 function pruneGroups(data, name) {
   const parts = name.split("/");
   for (let n = parts.length - 1; n > 0; n--) {
     const found = locate(data, parts.slice(0, n).join("/"));
     const group = found && found.map[found.key];
-    if (!isGroup(group) || Object.keys(group.links).length || group.description) return;
+    if (!isGroup(group) || Object.keys(group.links).length || Object.keys(group).length > 1) return;
     delete found.map[found.key];
   }
 }
 
 // Commits a change to links.json straight to the configured branch, as the signed-in person.
-// `edit` changes the parsed file in place and returns the commit message, or null to change nothing.
+// `edit` changes the file's links in place and returns the commit message, or null to change nothing.
 async function changeLinks(edit) {
   const { auth, config } = await api.storage.local.get(["auth", "config"]);
   if (!auth?.token || !config) throw new Error(NOT_SET_UP);
@@ -235,9 +246,10 @@ async function changeLinks(edit) {
       `/repos/${config.repo}/contents/${config.path}?ref=${encodeURIComponent(config.branch)}`,
     );
     const text = decodeContent(file.content);
-    parseLinks(text); // Don't build on a broken file.
+    // Don't build on a broken file, or one in a format this version might get wrong.
+    if (parseLinks(text).newer) throw new Error(NEWER_FORMAT);
     const data = JSON.parse(text);
-    const message = edit(data);
+    const message = edit(data.links);
     if (!message) return;
     try {
       await putFile(config.repo, {
@@ -265,46 +277,80 @@ async function changeLinks(edit) {
       throw e;
     }
     // Use the change right away; the next sync fetches the whole file again.
-    await api.storage.local.set({ ...parseLinks(JSON.stringify(data)), etag: null });
+    await api.storage.local.set({ ...toStore(parseLinks(JSON.stringify(data))), etag: null });
     sync();
     return;
   }
   throw new Error("The links file kept changing while saving. Try again.");
 }
 
-// Each entry is a link: a URL, or { "url": ..., "description": ... }. Or it's a group of links:
-// { "description": ..., "links": { ... } }, where the description is optional and groups can nest.
-// Returns flat maps: links, name -> { url, description }, and groups, name -> { description },
-// with nested names joined by slashes, like "payments/slack".
+// links.json looks like { "version": 1, "links": { ... } }. Each entry in links is a link, either a URL or
+// { "url": ..., "description": ... }, or a group, { "description": ..., "links": { ... } }, and groups nest.
+//
+// Teammates won't all have the same version of the extension, so the format grows without breaking older ones:
+// - Fields and top-level keys a version doesn't know are ignored, and kept when it edits the entry.
+// - Entries it can't read are skipped and listed, and the rest still work.
+// - "version" goes up only for a change older versions would get wrong, not just miss. A version that sees a
+//   higher number still opens what it can, but won't edit the file.
+const FORMAT = 1;
+const NEWER_FORMAT =
+  "Your team's links.json was saved by a newer version of Git Go Links. Update the extension to change links.";
+
+// Returns flat maps, links, name -> { url, description }, and groups, name -> { description }, with nested
+// names joined by slashes, like "payments/slack". Also skipped, [{ name, reason }], and newer, true when the
+// file is in a format past this version's. Throws only when nothing in the file can be trusted.
 function parseLinks(text) {
-  const data = JSON.parse(text);
-  if (!isMap(data)) throw new Error("links.json must be an object of name to URL");
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`links.json isn't valid JSON: ${e.message}`);
+  }
+  if (!isMap(data) || !("version" in data)) {
+    throw new Error('links.json needs to look like { "version": 1, "links": { ... } }, with your links inside "links".');
+  }
+  if (!Number.isInteger(data.version) || data.version < 1) {
+    throw new Error(`links.json has version ${JSON.stringify(data.version)}, but it should be a whole number, like 1.`);
+  }
+  if (!isMap(data.links)) throw new Error('links.json needs its links in "links", as an object of name to URL.');
+
   const links = {};
   const groups = {};
+  const skipped = [];
   (function read(map, prefix) {
     for (const [key, value] of Object.entries(map)) {
       const shown = prefix + key;
       const name = shown.toLowerCase();
-      if (!key || key.includes("/")) throw new Error(`"${shown}" can't contain a slash. Nest it in a group instead.`);
-      if (name in links || name in groups) throw new Error(`"${shown}" is in links.json twice`);
-      const { description = "" } = isMap(value) ? value : {};
-      if (typeof description !== "string") throw new Error(`"${shown}" has a description that isn't text`);
-      if (isGroup(value)) {
-        if ("url" in value) throw new Error(`"${shown}" has both a url and links. It can be a link or a group, not both.`);
-        if (!isMap(value.links)) throw new Error(`"${shown}" must list its links as an object of name to URL`);
-        groups[name] = { description };
-        read(value.links, `${shown}/`);
-        continue;
+      const skip = (reason) => skipped.push({ name: shown, reason });
+      if (!/^[\w.-]+$/.test(key)) {
+        skip("Names can only use letters, numbers, dots, dashes and underscores. Nest it in a group for a slash.");
+      } else if (name in links || name in groups) {
+        skip("It's in links.json twice, ignoring case.");
+      } else if (isGroup(value)) {
+        if ("url" in value) skip("It has both a url and links. It can be a link or a group, not both.");
+        else if (!isMap(value.links)) skip("Its links need to be an object of name to URL.");
+        else {
+          groups[name] = { description: asText(value.description) };
+          read(value.links, `${shown}/`);
+        }
+      } else if (!isLink(value)) {
+        skip(isMap(value) ? "This version of Git Go Links doesn't know this kind of entry. Update it to use this." : "It needs to be a URL.");
+      } else {
+        const url = typeof value === "string" ? value : value.url;
+        if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+          links[name] = { url, description: isMap(value) ? asText(value.description) : "" };
+        } else skip("It needs to point to an http:// or https:// URL.");
       }
-      const url = typeof value === "string" ? value : value?.url;
-      if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
-        throw new Error(`"${shown}" must point to an http(s) URL`);
-      }
-      links[name] = { url, description };
     }
-  })(data, "");
-  return { links, groups };
+  })(data.links, "");
+  return { links, groups, skipped, newer: data.version > FORMAT };
 }
+
+// A description that isn't text, perhaps from a newer version, is left out rather than refused.
+const asText = (value) => (typeof value === "string" ? value : "");
+
+// What the pages read: links and groups to open, plus what was left out and why.
+const toStore = ({ links, groups, skipped, newer }) => ({ links, groups, skipped, newerFormat: newer });
 
 async function setStatus(change) {
   const { status } = await api.storage.local.get("status");

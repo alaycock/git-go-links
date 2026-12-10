@@ -434,6 +434,18 @@ button:disabled {
   justify-content: space-between;
   gap: 12px;
 }
+.notice[data-tone="warn"] {
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.file-notes ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.file-notes li + li {
+  margin-top: 2px;
+}
 .notice[data-tone="error"] {
   color: var(--error-text);
   background: var(--error-bg);

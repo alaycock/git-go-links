@@ -36,7 +36,7 @@ window.addEventListener("hashchange", () => {
   showStatus();
 });
 api.storage.onChanged.addListener((changes) => {
-  if (changes.links || changes.groups || changes.config) renderLinks();
+  if (changes.links || changes.groups || changes.config || changes.skipped || changes.newerFormat) renderLinks();
   if (changes.status || changes.config || changes.auth) showStatus();
   if (changes.auth) renderAccount();
 });
@@ -111,10 +111,11 @@ let links = {};
 let groups = {};
 
 async function renderLinks() {
-  const stored = await api.storage.local.get(["links", "groups", "config"]);
+  const stored = await api.storage.local.get(["links", "groups", "config", "skipped", "newerFormat"]);
   const { config } = stored;
   links = stored.links ?? {};
   groups = stored.groups ?? {};
+  showFileNotes(config ? stored : {});
   const count = Object.keys(links).length;
   $("links-setup").hidden = !!config;
   $("links-panel").hidden = !config;
@@ -124,6 +125,28 @@ async function renderLinks() {
     : "Type go/name in your address bar to open one.";
   if (config) $("edit-file").href = `https://github.com/${config.repo}/edit/${config.branch}/${config.path}`;
   filterLinks();
+}
+
+// Says what in links.json this version left out: entries it couldn't read, or a newer format it won't edit.
+function showFileNotes({ skipped = [], newerFormat = false }) {
+  const lines = [];
+  if (newerFormat) lines.push("Your team's links.json was saved by a newer version of Git Go Links. Update the extension to add or change links. Opening them still works.");
+  if (skipped.length) {
+    const count = skipped.length === 1 ? "1 entry" : `${skipped.length} entries`;
+    lines.push(`${count} in links.json can't be used, so ${skipped.length === 1 ? "it's" : "they're"} left out:`);
+  }
+  $("file-notes-text").textContent = lines.join(" ");
+  $("skipped-list").replaceChildren(
+    ...skipped.map(({ name, reason }) => {
+      const item = document.createElement("li");
+      const code = document.createElement("code");
+      code.textContent = `go/${name}`;
+      item.append(code, ` ${reason}`);
+      return item;
+    }),
+  );
+  $("skipped-list").hidden = !skipped.length;
+  $("file-notes").hidden = !lines.length;
 }
 
 // Without a search, everything shows as a tree. A search lists the matching links and groups by full name.
@@ -311,7 +334,7 @@ async function signIn() {
 }
 
 $("sign-out").addEventListener("click", async () => {
-  await api.storage.local.remove(["auth", "config", "links", "groups", "etag", "status"]);
+  await api.storage.local.remove(["auth", "config", "links", "groups", "skipped", "newerFormat", "etag", "status"]);
   say("Signed out. To revoke access fully, remove Git Go Links from your GitHub settings under Applications.");
   render();
 });
@@ -576,7 +599,7 @@ $("confirm-yes").addEventListener("click", async () => {
 async function useRepo(repo, branch, done = `Syncing ${repo}. Your links are ready.`) {
   // Drop the old repo's links and ETag so the new one is fetched in full.
   const config = { repo, branch, path: "links.json" };
-  await api.storage.local.set({ config, links: {}, groups: {}, etag: null });
+  await api.storage.local.set({ config, links: {}, groups: {}, skipped: [], newerFormat: false, etag: null });
   hasLinks.set(repo, true);
   chosen = false;
   renderRepos(config);
@@ -609,8 +632,11 @@ async function addStarterFiles({ repo, branch, hasBranch, hasReadme }) {
   const add = (path, text) =>
     putFile(repo, { path, text, branch: hasBranch ? branch : undefined, message: `Add ${path}` });
   const starter = {
-    ...GUIDE_LINKS,
-    links: { url: `https://github.com/${repo}/blob/${branch}/links.json`, description: "Add, change or remove go links" },
+    version: 1,
+    links: {
+      ...GUIDE_LINKS,
+      links: { url: `https://github.com/${repo}/blob/${branch}/links.json`, description: "Add, change or remove go links" },
+    },
   };
   await add("links.json", `${JSON.stringify(starter, null, 2)}\n`);
   if (hasReadme) return;
@@ -618,7 +644,7 @@ async function addStarterFiles({ repo, branch, hasBranch, hasReadme }) {
     "README.md",
     "# Git Go Links\n\n" +
       "This repo holds go links for the [Git Go Links extension](https://github.com/alaycock/git-go-links). " +
-      "Each entry in `links.json` maps a name to a URL, or to a URL and description, so `go/name` opens it.\n\n" +
+      "Each entry under `links` in `links.json` maps a name to a URL, or to a URL and description, so `go/name` opens it.\n\n" +
       "Add links from the extension, or edit `links.json` here.\n",
   );
 }

@@ -52,7 +52,7 @@ const AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><
     if (url.pathname.startsWith("/user/installations/")) {
       return route.fulfill({ json: { repositories: [{ full_name: "acme/go-links", default_branch: "main" }] } });
     }
-    route.fulfill({ status: 200, headers: { ETag: '"v1"' }, body: JSON.stringify(links) });
+    route.fulfill({ status: 200, headers: { ETag: '"v1"' }, body: JSON.stringify({ version: 1, links }) });
   });
   await ctx.route("https://github.com/*.png*", (route) =>
     route.fulfill({ status: 200, contentType: "image/svg+xml", body: AVATAR }),

@@ -23,19 +23,22 @@ Teammates need write access to the repo to add or change links. The extension co
 
 The extension can only reach repos you've given the Git Go Links app access to, and only their files. Your sign-in stays in your browser. To revoke it, remove Git Go Links under **Applications** in your GitHub settings.
 
-`links.json` maps names to `http(s)` URLs. A link can also have a description, which shows in the list and in address bar suggestions:
+`links.json` holds a format `version` and your `links`, which map names to `http(s)` URLs. A link can also have a description, which shows in the list and in address bar suggestions:
 
 ```json
 {
-  "standup": "https://meet.google.com/abc-defg-hij",
-  "roadmap": {
-    "url": "https://docs.google.com/document/d/...",
-    "description": "Product roadmap for this quarter"
+  "version": 1,
+  "links": {
+    "standup": "https://meet.google.com/abc-defg-hij",
+    "roadmap": {
+      "url": "https://docs.google.com/document/d/...",
+      "description": "Product roadmap for this quarter"
+    }
   }
 }
 ```
 
-Add, change, or remove links from the extension, or edit the file on GitHub. Names ignore case. Everyone's browser picks up the change within a minute, or right away when they open a name it doesn't know yet. If an edit breaks the file, the extension keeps the last good links and shows the error at `go/`.
+Add, change, or remove links from the extension, or edit the file on GitHub. Names ignore case. Everyone's browser picks up the change within a minute, or right away when they open a name it doesn't know yet. If an edit leaves the file unreadable, like broken JSON, the extension keeps the last good links and shows the error at `go/`. An entry it can't use, like a link that isn't `http(s)`, is left out and listed at the top of `go/`, and everything else keeps working.
 
 ## Use
 
@@ -55,15 +58,18 @@ A group gathers related links under one name. In `links.json`, a group has `link
 
 ```json
 {
-  "payments": {
-    "description": "Links for the payments team",
-    "links": {
-      "slack": "https://acme.slack.com/archives/C0123",
-      "docs": { "url": "https://docs.acme.dev/payments", "description": "Payments docs" },
-      "infra": {
-        "links": {
-          "grafana": "https://grafana.acme.dev/d/ai",
-          "logs": "https://logs.acme.dev/ai"
+  "version": 1,
+  "links": {
+    "payments": {
+      "description": "Links for the payments team",
+      "links": {
+        "slack": "https://acme.slack.com/archives/C0123",
+        "docs": { "url": "https://docs.acme.dev/payments", "description": "Payments docs" },
+        "infra": {
+          "links": {
+            "grafana": "https://grafana.acme.dev/d/payments",
+            "logs": "https://logs.acme.dev/payments"
+          }
         }
       }
     }
@@ -120,6 +126,16 @@ npm test
 ```
 
 The tests load the extension into Chromium with GitHub mocked, and into a real Firefox over WebDriver BiDi. They look for Firefox in its usual place; set `FIREFOX_BIN` to use another. Set `SCREENSHOTS` to a folder to save screenshots of each page. CI runs them on every push and pull request.
+
+## File format and older versions
+
+Teammates update the extension at different times, so `links.json` is read the same careful way by every version:
+
+- Fields and top-level keys a version doesn't know are ignored, and kept when it edits that entry. New optional fields, like tags on a link, need no format change.
+- An entry a version can't read, like a new kind of link, is left out and listed on the links page. The rest still work.
+- `version` goes up only for a change an older version would get wrong rather than just miss. A version that sees a higher number still opens every link it can, but won't edit the file, and asks to be updated.
+
+The reader is `parseLinks` in [`extension/background.js`](extension/background.js).
 
 ## Release
 

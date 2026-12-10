@@ -20,12 +20,14 @@ run(async () => {
     },
   };
   let version = 1;
+  // When set, served as links.json instead of the links above.
+  let raw = null;
   const hits = [];
   await ctx.route("https://api.github.com/**", (route) => {
     const h = route.request().headers();
     hits.push({ url: route.request().url(), auth: h.authorization, inm: h["if-none-match"] });
     if (h["if-none-match"] === `"v${version}"`) return route.fulfill({ status: 304 });
-    route.fulfill({ status: 200, headers: { ETag: `"v${version}"` }, body: JSON.stringify(links) });
+    route.fulfill({ status: 200, headers: { ETag: `"v${version}"` }, body: raw ?? JSON.stringify({ version: 1, links }) });
   });
   await ctx.route("https://example.test/**", (r) => r.fulfill({ status: 200, body: "landed" }));
 
@@ -95,12 +97,23 @@ run(async () => {
   await sw.evaluate(() => sync());
   check("unchanged file is a conditional request", hits.at(-1).inm === '"v2"', hits.at(-1).inm);
 
-  // A bad edit keeps the last good links and reports the problem.
-  links = { bad: "javascript:alert(1)" };
+  // An entry that can't be used is left out and explained; everything else keeps working.
+  links = { ...links, bad: "javascript:alert(1)" };
   version = 3;
-  const broken = await sw.evaluate(() => sync());
-  check("bad file reports an error", broken.error?.includes("http(s) URL"), broken.error);
+  const skippedSync = await sw.evaluate(() => sync());
+  check("an unusable entry doesn't stop the sync", !skippedSync.error, skippedSync.error);
   await go("http://go/fresh", "https://example.test/fresh");
+  await go("http://go/bad", /go\.html#bad$/);
+  await page.locator("#heading", { hasText: "can't be opened" }).waitFor();
+  check("a left-out name says why instead of offering to add it", (await page.textContent("#subheading")).includes("http:// or https://") && !(await page.isVisible("#add")), await page.textContent("#subheading"));
+
+  // A file that can't be read at all keeps the last good links and reports the problem.
+  raw = '{"version": 1, "links": {';
+  version = 4;
+  const broken = await sw.evaluate(() => sync());
+  check("unreadable file reports an error", broken.error?.includes("isn't valid JSON"), broken.error);
+  await go("http://go/fresh", "https://example.test/fresh");
+  raw = null;
 
   await go("http://go/nope", /go\.html#nope$/);
   await page.locator("#heading", { hasText: "No go link" }).waitFor();

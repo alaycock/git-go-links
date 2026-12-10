@@ -40,6 +40,19 @@ async function open() {
     return;
   }
 
+  // A name in links.json that this version left out shouldn't be offered as free to add.
+  const { skipped = [] } = config ? await api.storage.local.get("skipped") : {};
+  const left = skipped.find(({ name }) => name.toLowerCase() === found.name.toLowerCase());
+  if (left) {
+    document.title = `go/${found.name} · Git Go Links`;
+    $("heading").textContent = `go/${found.name} can't be opened`;
+    $("subheading").textContent = `It's in your team's links.json, but this version of Git Go Links left it out. ${left.reason}`;
+    $("subheading").hidden = false;
+    $("add").hidden = true;
+    document.body.hidden = false;
+    return;
+  }
+
   missing = found;
   $("heading").textContent = `No go link named "${found.name}"`;
   const close = similarNames([...Object.keys(found.groups), ...Object.keys(found.links)], found.name.toLowerCase());

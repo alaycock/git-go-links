@@ -4,7 +4,10 @@ const { launch, check, run, shots } = require("./helpers");
 run(async () => {
   const { ctx, sw, id } = await launch();
   // A tiny stateful GitHub: the file, its sha, and switches for failure cases.
+  // `file` is the links in links.json; `envelope` is everything else at the top, like the version.
   let file = { gh: "https://example.test/github" };
+  let envelope = { version: 1 };
+  const fileText = () => JSON.stringify({ ...envelope, links: file });
   let sha = "s1";
   let n = 1;
   const puts = [];
@@ -23,7 +26,7 @@ run(async () => {
         sha = `s${++n}`;
       }
       if (body.sha !== sha) return route.fulfill({ status: 409, json: { message: `links.json does not match ${body.sha}` } });
-      file = JSON.parse(Buffer.from(body.content, "base64").toString());
+      ({ links: file, ...envelope } = JSON.parse(Buffer.from(body.content, "base64").toString()));
       sha = `s${++n}`;
       return route.fulfill({ status: 200, json: { content: { sha } } });
     }
@@ -37,9 +40,9 @@ run(async () => {
     }
     if (h.accept.includes("raw")) {
       if (h["if-none-match"] === `"${sha}"`) return route.fulfill({ status: 304 });
-      return route.fulfill({ status: 200, headers: { ETag: `"${sha}"` }, body: JSON.stringify(file) });
+      return route.fulfill({ status: 200, headers: { ETag: `"${sha}"` }, body: fileText() });
     }
-    route.fulfill({ status: 200, json: { sha, content: Buffer.from(JSON.stringify(file, null, 2)).toString("base64").replace(/(.{60})/g, "$1\n") } });
+    route.fulfill({ status: 200, json: { sha, content: Buffer.from(fileText()).toString("base64").replace(/(.{60})/g, "$1\n") } });
   });
   await ctx.route("https://example.test/**", (r) => r.fulfill({ status: 200, body: "landed" }));
 
@@ -157,17 +160,71 @@ run(async () => {
   await result(() => removeLink("payments/slack"));
   check("a described group stays when empty", JSON.stringify(file["payments"]) === '{"description":"payments team","links":{}}', JSON.stringify(file["payments"]));
   check("an empty group can be deleted", (await result(() => removeGroup("payments"))) === "ok" && !("payments" in file), JSON.stringify(Object.keys(file)));
-  const badFiles = await sw.evaluate(() =>
-    ['{"a/b": "https://x.test"}', '{"a": {"url": "https://x.test", "links": {}}}', '{"a": "https://x.test", "A": "https://y.test"}'].map((text) => {
+  // The file format: a version reads what it can of a newer file, and leaves out the rest with a reason.
+  const parsed = await sw.evaluate(() => {
+    const read = (text) => {
       try {
-        parseLinks(text);
-        return "parsed";
+        return parseLinks(text);
       } catch (e) {
         return e.message;
       }
-    }),
-  );
-  check("files with slashes, link-and-group or repeats are refused", badFiles[0].includes("slash") && badFiles[1].includes("not both") && badFiles[2].includes("twice"), JSON.stringify(badFiles));
+    };
+    return {
+      old: read('{"gh": "https://x.test"}'),
+      badVersion: read('{"version": "1", "links": {}}'),
+      future: read(JSON.stringify({ version: 2, settings: { x: 1 }, links: {
+        a: "https://x.test/a",
+        b: { alias: "a" },
+        c: { url: "https://x.test/c", tags: ["t"], description: { en: "C" } },
+        g: { owner: "sam", links: { d: "mailto:x@x.test" } },
+      } })),
+      mistakes: read(JSON.stringify({ version: 1, links: {
+        "a/b": "https://x.test", both: { url: "https://x.test", links: {} }, dup: "https://x.test/1", DUP: "https://x.test/2", ok: "https://x.test/ok",
+      } })),
+    };
+  });
+  check("the old format says what to change", typeof parsed.old === "string" && parsed.old.includes('"version": 1'), parsed.old);
+  check("a version that isn't a number is refused", parsed.badVersion.includes("whole number"), parsed.badVersion);
+  check("a newer file opens what this version understands", Object.keys(parsed.future.links).join() === "a,c" && parsed.future.links.c.description === "" && "g" in parsed.future.groups && parsed.future.newer, JSON.stringify(parsed.future));
+  check("entries it can't read are listed with a reason", parsed.future.skipped.map((e) => e.name).join() === "b,g/d" && parsed.future.skipped[0].reason.includes("Update"), JSON.stringify(parsed.future.skipped));
+  check("mistakes are left out, not fatal", Object.keys(parsed.mistakes.links).join() === "dup,ok" && parsed.mistakes.skipped.map((e) => e.name).join() === "a/b,both,DUP", JSON.stringify(parsed.mistakes));
+
+  // Editing keeps what this version doesn't know about, so it can't undo a newer version's work.
+  envelope = { version: 1, settings: { theme: "dark" } };
+  file = {
+    ...file,
+    tagged: { url: "https://example.test/t", tags: ["ops"] },
+    team: { owner: "sam", links: { a: "https://example.test/a" } },
+    later: { alias: "gh" },
+  };
+  sha = `s${++n}`;
+  await result(() => updateLink("tagged", "https://example.test/t2", "Tagged"));
+  check("editing a link keeps fields it doesn't know", JSON.stringify(file.tagged) === JSON.stringify({ url: "https://example.test/t2", description: "Tagged", tags: ["ops"] }), JSON.stringify(file.tagged));
+  await result(() => removeLink("team/a"));
+  check("a group holding other fields isn't pruned", JSON.stringify(file.team) === '{"owner":"sam","links":{}}', JSON.stringify(file.team));
+  await result(() => describeGroup("team", "The team"));
+  check("describing a group keeps fields it doesn't know", JSON.stringify(file.team) === '{"description":"The team","owner":"sam","links":{}}', JSON.stringify(file.team));
+  check("the rest of the file is kept", JSON.stringify(envelope) === '{"version":1,"settings":{"theme":"dark"}}' && JSON.stringify(file.later) === '{"alias":"gh"}', JSON.stringify({ envelope, later: file.later }));
+  const takenName = await result(() => addLink("later", "https://example.test/x"));
+  check("a name it can't read isn't free to take", takenName.includes("already in links.json"), takenName);
+
+  // A newer format is read but not edited, and the links page says so.
+  envelope = { version: 2 };
+  sha = `s${++n}`;
+  const newerEdit = await result(() => addLink("nope", "https://example.test/nope"));
+  check("a newer format won't be edited", newerEdit.includes("newer version") && !("nope" in file), newerEdit);
+  await sw.evaluate(() => sync());
+  const notes = await ctx.newPage();
+  await notes.goto(`chrome-extension://${id}/options.html#links`);
+  await notes.locator("#file-notes").waitFor();
+  const noteText = await notes.textContent("#file-notes");
+  check("the links page says what was left out, and why", noteText.includes("newer version") && noteText.includes("go/later") && noteText.includes("1 entry"), noteText);
+  if (shots) await notes.screenshot({ path: `${shots}/file-notes.png` });
+  await notes.close();
+  envelope = { version: 1 };
+  for (const name of ["tagged", "team", "later"]) delete file[name];
+  sha = `s${++n}`;
+  await sw.evaluate(() => sync());
 
   // The links page shows groups as a tree, and a group's pencil edits only its description.
   await result(() => addLink("payments/slack", "https://example.test/slack"));
