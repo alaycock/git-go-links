@@ -622,7 +622,8 @@ async function inspectRepo(repo, branch) {
   return {
     hasBranch,
     hasLinks: has("links.json"),
-    hasReadme: has("README.md"),
+    // GitHub shows any of README.md, readme.md, README.rst and the like, so any counts.
+    hasReadme: root.some((item) => item.type === "file" && /^readme(\.[\w.-]+)?$/i.test(item.name)),
     empty: root.every((item) => item.type === "file" && STARTER_SAFE.test(item.name)),
   };
 }
@@ -639,14 +640,41 @@ async function addStarterFiles({ repo, branch, hasBranch, hasReadme }) {
     },
   };
   await add("links.json", `${JSON.stringify(starter, null, 2)}\n`);
-  if (hasReadme) return;
-  await add(
-    "README.md",
-    "# Git Go Links\n\n" +
-      "This repo holds go links for the [Git Go Links extension](https://github.com/alaycock/git-go-links). " +
-      "Each entry under `links` in `links.json` maps a name to a URL, or to a URL and description, so `go/name` opens it.\n\n" +
-      "Add links from the extension, or edit `links.json` here.\n",
-  );
+  if (!hasReadme) await add("README.md", starterReadme());
+}
+
+// The README for a new links repo, for a teammate who finds the repo before the extension.
+function starterReadme() {
+  const example = {
+    version: 1,
+    links: {
+      standup: "https://meet.google.com/abc-defg-hij",
+      roadmap: { url: "https://docs.google.com/document/d/...", description: "Product roadmap" },
+    },
+  };
+  return [
+    "# Go links",
+    "",
+    "This repo holds our team's go links. Type `go/name` in your browser's address bar to open one.",
+    "",
+    "## Get started",
+    "",
+    `[Install Git Go Links](${GUIDE_LINKS.install.url}) and sign in with GitHub. If it doesn't pick this repo ` +
+      "for you, choose it in the extension's settings.",
+    "",
+    "## Add or change links",
+    "",
+    "Add links from the extension, or edit [`links.json`](links.json) here. Each entry under `links` maps a " +
+      "name to a URL, or to a URL and a description:",
+    "",
+    "```json",
+    JSON.stringify(example, null, 2),
+    "```",
+    "",
+    `The [guide](${GUIDE_LINKS.golinks.url}) covers groups, like \`go/payments/slack\`, and passing extra ` +
+      "words to a link, like `go/pr/123`.",
+    "",
+  ].join("\n");
 }
 
 // Status

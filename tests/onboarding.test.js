@@ -11,7 +11,7 @@ run(async () => {
     "alaycock/golinks-data": { branch: "main", files: {} },
     "alaycock/other": { branch: "trunk", files: { "links.json": { text: '{"version":1,"links":{"wiki":"https://example.test/wiki"}}', sha: "o1" } } },
     "alaycock/app": { branch: "main", files: { "README.md": { text: "# App", sha: "a1" }, "package.json": { text: "{}", sha: "a2" } } },
-    "alaycock/fresh": { branch: "main", files: { "README.md": { text: "# Fresh", sha: "f1" }, LICENSE: { text: "MIT", sha: "f2" } } },
+    "alaycock/fresh": { branch: "main", files: { "readme.rst": { text: "Fresh", sha: "f1" }, LICENSE: { text: "MIT", sha: "f2" } } },
   };
   const puts = [];
   let n = 0;
@@ -167,6 +167,8 @@ run(async () => {
   await page.locator("#status", { hasText: "links are ready" }).waitFor({ timeout: 10000 });
   check("empty repo gets starter files", puts.map((p) => `${p.path}:${p.branch ?? "default"}`).join(",") === "links.json:default,README.md:default", puts.map((p) => p.path).join(","));
   const starter = JSON.parse(repos["alaycock/golinks-data"].files["links.json"].text);
+  const readme = repos["alaycock/golinks-data"].files["README.md"].text;
+  check("the starter README says how to install and edit", readme.includes("](https://alaycock.github.io/git-go-links/install/)") && readme.includes('"version": 1') && readme.includes("[`links.json`](links.json)"), readme);
   check("starter has the guides and the file link", starter.version === 1 && JSON.stringify(Object.keys(starter.links)) === '["install","golinks","links"]' && starter.links.install.url === "https://alaycock.github.io/git-go-links/install/", Object.keys(starter).join(","));
   await page.locator("#sync-text", { hasText: "Synced" }).waitFor({ timeout: 5000 });
   check("sidebar shows synced", (await page.textContent("#sync-text")).startsWith("Synced "), await page.textContent("#sync-text"));
