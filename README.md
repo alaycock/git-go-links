@@ -7,9 +7,10 @@ The [site](https://alaycock.github.io/git-go-links/) has a [setup guide](https:/
 ## Install
 
 - **Chrome:** install [Git Go Links from the Chrome Web Store](https://chromewebstore.google.com/detail/git-go-links/cofghjnalijadioehiooaaloaebgmfon).
+- **Firefox 140 or later:** install [Git Go Links from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/git-go-links/).
 - **From source:** clone this repo and load the `extension` folder.
   - **Chrome:** open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick the folder. To update, pull and click the reload button on the extension's card.
-  - **Firefox 140 or later:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `extension/manifest.json`. Firefox removes it when it restarts. To keep it installed, have Mozilla sign it as an [unlisted add-on](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/), which is free, then install the signed `.xpi` file.
+  - **Firefox 140 or later:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `extension/manifest.json`. Firefox removes it when it restarts.
 
 ## Set up
 

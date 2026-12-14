@@ -15,6 +15,8 @@ Copy for the Chrome Web Store and Firefox Add-ons forms. Build the packages with
 
 ## Chrome Web Store
 
+Live at https://chromewebstore.google.com/detail/git-go-links/cofghjnalijadioehiooaaloaebgmfon
+
 Upload `dist/git-go-links-chrome-<version>.zip`.
 
 **Store listing**
@@ -46,6 +48,8 @@ go/install and go/golinks open the guides without signing in. To test the rest, 
 ```
 
 ## Firefox Add-ons
+
+Live at https://addons.mozilla.org/firefox/addon/git-go-links/
 
 Upload `dist/git-go-links-firefox-<version>.zip`, and choose **On this site** so it's listed.
 

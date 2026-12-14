@@ -145,11 +145,6 @@ h1 {
   background: var(--accent);
   border-color: var(--accent);
 }
-.cta-note {
-  margin: 14px 0 0;
-  color: var(--muted);
-  font-size: 15px;
-}
 .address {
   display: flex;
   flex-wrap: wrap;
@@ -320,19 +315,6 @@ h2 {
   color: var(--accent-text);
   background: var(--accent);
   border-color: var(--accent);
-}
-.store.soon {
-  color: var(--muted);
-  border-style: dashed;
-  cursor: default;
-}
-.soon-pill {
-  padding: 1px 9px;
-  font-weight: 550;
-  font-size: 12px;
-  background: var(--soft);
-  border: 1px solid var(--border);
-  border-radius: 999px;
 }
 .tip {
   margin: 20px 0;
